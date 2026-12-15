@@ -237,12 +237,38 @@ def analyze_graph_health(base_dir: Path) -> None:
         print(f"Покрытие лайкнутых артистов в ядре графа: {covered}/{len(liked_artists)} ({covered*100/max(1,len(liked_artists)):.1f}%)")
 
 
+def analyze_track_stats(base_dir: Path) -> None:
+    stats_path = base_dir / "playlists" / "track_play_stats.json"
+    if not stats_path.exists():
+        return
+    with stats_path.open(encoding="utf-8") as f:
+        entries = json.load(f).get("entries", [])
+    now_ms = int(datetime.datetime.now().timestamp() * 1000)
+    fatigued = 0
+    rediscovery = 0
+    for e in entries:
+        comp = e.get("completedCount", 0)
+        skips = e.get("skipCount", 0)
+        last_played = e.get("lastPlayedAt", 0)
+        last_skip = e.get("lastSkippedAt", 0)
+        age_days = max(0, now_ms - last_played) / 86_400_000.0 if last_played else 9999.0
+        eff_recent = (e.get("decayedRecentPlays", 0.0) or 0.0) * (0.5 ** (age_days / 7.0)) if last_played else 0.0
+        if comp >= 3 and (eff_recent >= 2.5 or age_days * 24.0 < 72.0):
+            fatigued += 1
+        days_since_skip = max(0, now_ms - last_skip) / 86_400_000.0 if last_skip else 9999.0
+        if comp >= 3 and skips <= comp and age_days >= 21.0 and days_since_skip >= 14.0:
+            rediscovery += 1
+    print("\n=== ДОЛГОСРОЧНАЯ СТАТИСТИКА ТРЕКОВ ===")
+    print(f"Треков в track_play_stats.json: {len(entries)}, в усталости (fatigue): {fatigued}, кандидатов на rediscovery: {rediscovery}")
+
+
 def main() -> None:
     base_dir = default_base_dir()
     trace_path = base_dir / "playlists" / "ourwave_trace.jsonl"
     events = load_jsonl(trace_path)
     analyze_trace(events)
     analyze_graph_health(base_dir)
+    analyze_track_stats(base_dir)
 
 
 if __name__ == "__main__":
