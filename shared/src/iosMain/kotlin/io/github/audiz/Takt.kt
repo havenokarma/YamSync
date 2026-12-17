@@ -22,11 +22,24 @@ class TaktModel internal constructor(state: PlayerUiState, private val actions: 
     val title = state.trackTitle
     val artist = state.artistName
     val cover = CoverImageLoader.formatCoverUrl(state.coverUri, 200).orEmpty()
+    val largeCover = CoverImageLoader.formatCoverUrl(state.coverUri, 600).orEmpty()
+    val trackKey = state.trackId ?: "$artist/$title"
+    val seconds = state.durationMs.coerceAtLeast(0L) / 1000.0
+    val liked = state.isFavorite
+    val canLike = actions.onToggleFavorite != null
+    val canPrevious = actions.onPrev != null && !state.isPrevLoading
     val playing = state.isActivelyPlaying
     val fraction = state.progress.toDouble()
     val canSkip = actions.onNext != null && !state.isNextLoading
     val canToggle = !state.isPlayLoading
 
+    fun previous() { if (canPrevious) actions.onPrev?.invoke() }
+    fun like() { actions.onToggleFavorite?.invoke() }
+    fun seek(value: Double) {
+        if (value.isFinite() && seconds > 0) {
+            actions.onSeek((value.coerceIn(0.0, 1.0) * seconds * 1000).toLong())
+        }
+    }
     fun expand() { actions.onExpandMobilePlayer?.invoke() }
     fun toggle() { if (canToggle) actions.onPlayPause() }
     fun next() { if (canSkip) actions.onNext?.invoke() }
