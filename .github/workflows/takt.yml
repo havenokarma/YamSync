@@ -14,7 +14,7 @@ concurrency:
 jobs:
   build-ios:
     name: Build iOS IPA
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
 
     steps:
       - name: Checkout repository
@@ -31,6 +31,8 @@ jobs:
 
       - name: Build iOS Archive & Package IPA
         run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
           chmod +x gradlew
           ./gradlew :shared:compileKotlinIosArm64 --stacktrace
           ./gradlew --stop
@@ -51,9 +53,23 @@ jobs:
           cp -r build/iosApp.xcarchive/Products/Applications/*.app release-ios/Payload/
           cd release-ios && zip -r -9 "takt-${VERSION}.ipa" Payload
 
+      - name: Verify iPhone package
+        run: |
+          cd release-ios
+          unzip -tq takt-*.ipa
+          app=$(echo Payload/*.app)
+          plutil -lint "$app/Info.plist"
+          test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = "Такт"
+          executable=$(plutil -extract CFBundleExecutable raw "$app/Info.plist")
+          xcrun lipo "$app/$executable" -verify_arch arm64
+          shasum -a 256 takt-*.ipa > SHA256SUMS
+
       - name: Upload iOS Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: takt-unsigned
-          path: release-ios/*.ipa
+          if-no-files-found: error
+          path: |
+            release-ios/*.ipa
+            release-ios/SHA256SUMS
 
