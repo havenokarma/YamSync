@@ -94,6 +94,15 @@ import kotlinx.coroutines.launch
 /** Базовая высота фоновой обложки главной (как при открытом баннере обновления, чтобы фон не сжимался после его скрытия). */
 private val DEFAULT_HOME_HERO_BACKDROP_HEIGHT = 214.dp
 
+internal class HomeLinks(
+    val vm: SearchViewModel,
+    val settings: () -> Unit,
+    val library: () -> Unit,
+    val classic: () -> Unit
+)
+
+internal val LocalHome = staticCompositionLocalOf<(@Composable (HomeLinks) -> Unit)?> { null }
+
 @Composable
 fun App() {
     val searchViewModel: SearchViewModel = viewModel { SearchViewModel() }
@@ -375,6 +384,8 @@ fun App() {
                 }
             )
 
+            val nativeHome = LocalHome.current
+            var classicHome by remember { mutableStateOf(false) }
             val mainContent: @Composable () -> Unit = {
                 val effectiveHeroCoverUri = searchViewModel.pinnedHomeHeroCoverUri ?: playerState.coverUri
                 val loadedHeroCover = rememberCoverBitmap(effectiveHeroCoverUri, size = 600)
@@ -815,7 +826,34 @@ fun App() {
                         content = mainContent,
                     )
                 } else {
-                    Box(Modifier.fillMaxSize().padding(paddingValues)) { mainContent() }
+                    Box(Modifier.fillMaxSize().padding(paddingValues)) {
+                        if (isMobileUi && nativeHome != null && !showTracksScreen &&
+                            !isSearchVisible && !nav.showCollections && !classicHome
+                        ) {
+                            LaunchedEffect(searchViewModel.editorialPlaylists.size) {
+                                if (searchViewModel.editorialPlaylists.isNotEmpty()) {
+                                    searchViewModel.refreshHomeFreshTracks()
+                                }
+                            }
+                            nativeHome(HomeLinks(searchViewModel,
+                                settings = { nav.settingsExpanded = true },
+                                library = {
+                                    searchViewModel.resetBrowsedFolder()
+                                    dialog = AppDialog.MediaLibrary
+                                },
+                                classic = { classicHome = true }
+                            ))
+                        } else if (classicHome && !showTracksScreen && !isSearchVisible && !nav.showCollections) {
+                            Column {
+                                androidx.compose.material3.TextButton(onClick = { classicHome = false }) {
+                                    androidx.compose.material3.Text("‹ Такт")
+                                }
+                                Box(Modifier.weight(1f)) { mainContent() }
+                            }
+                        } else {
+                            mainContent()
+                        }
+                    }
                 }
             }
 

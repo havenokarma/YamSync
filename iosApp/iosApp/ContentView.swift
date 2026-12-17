@@ -20,6 +20,14 @@ struct ContentView: View {
 }
 
 final class TaktFactory: NSObject, TaktMiniFactory {
+    func createHome() -> UIViewController {
+        UIHostingController<TaktHome?>(rootView: nil)
+    }
+
+    func renderHome(controller: UIViewController, model: TaktHomeModel) {
+        (controller as? UIHostingController<TaktHome?>)?.rootView = TaktHome(model: model)
+    }
+
     func create() -> UIViewController {
         let host = UIHostingController<TaktBar?>(rootView: nil)
         host.view.backgroundColor = .clear
@@ -280,5 +288,202 @@ struct TaktPlayer: View {
             .background(LinearGradient(colors: [accent.opacity(0.15), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         }
         .onChange(of: model.trackKey) { _ in scrub = nil }
+    }
+}
+struct WaveBanner: View {
+    let playing: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            ZStack(alignment: .leading) {
+                LinearGradient(
+                    colors: [Color(red: 0.09, green: 0.05, blue: 0.20), Color(red: 0.17, green: 0.10, blue: 0.34), Color(red: 0.29, green: 0.16, blue: 0.66), Color(red: 0.22, green: 0.18, blue: 0.85)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                )
+                Canvas { ctx, size in
+                    let palette: [Color] = [Color(red: 1.0, green: 0.48, blue: 0.46), Color(red: 1.0, green: 0.62, blue: 0.55), Color(red: 0.80, green: 0.66, blue: 1.0), Color(red: 0.66, green: 0.52, blue: 1.0)]
+                    let left = size.width * 0.30
+                    let span = max(1,size.width * 0.70)
+                    let mid = size.height * 0.5
+                    for layer in 0..<44 {
+                        let f = CGFloat(layer)
+                        let amp = 54.0 + f * 0.25
+                        let freq = 1.12 + f * 0.008
+                        let phase = f * 0.045
+                        let yBase = mid
+                        var path = Path()
+                        var x = left
+                        while x <= size.width + 6.0 {
+                            let t = (x - left) / span
+                            let envelope = sin(.pi * min(max(t, 0.0), 1.0))
+                            let y = yBase + (sin(t * freq * 2.0 * .pi + phase) * amp + (f-21) * 0.75) * envelope + 9 * sin(t * 5.0 * .pi + phase) * t
+                            if x == left { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                            x += 3.0
+                        }
+                        let c = palette[layer / 11]
+                        let style = StrokeStyle(lineWidth: 0.78, lineCap: .round)
+                        ctx.stroke(path, with: .color(c.opacity(0.016)), style: StrokeStyle(lineWidth: 9.0, lineCap: .round, lineJoin: .round))
+                        ctx.stroke(path, with: .color(c.opacity(0.88)), style: style)
+                    }
+                }
+                .allowsHitTesting(false)
+
+                LinearGradient(
+                    colors: [Color(red: 0.07, green: 0.04, blue: 0.16), Color(red: 0.07, green: 0.04, blue: 0.16).opacity(0.75), .clear],
+                    startPoint: .leading, endPoint: .trailing
+                )
+                .allowsHitTesting(false)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Моя волна")
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundColor(.white)
+                    Text("Персональная")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.white.opacity(0.72))
+                    Spacer(minLength: 0)
+                    ZStack {
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 46, height: 46)
+                        Image(systemName: playing ? "pause.fill" : "play.fill")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundColor(Color(red: 0.20, green: 0.10, blue: 0.42))
+                            .offset(x: playing ? 0 : 1.5)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 18)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 168)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+
+
+
+struct TaktHome: View {
+    let model: TaktHomeModel
+    @State private var tab = 0
+    @State private var query = ""
+    private let tabs = [("Главная", "house.fill"), ("Медиатека", "square.stack.fill"), ("Поиск", "magnifyingglass")]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    switch tab {
+                    case 0: home
+                    case 1: library
+                    default: search
+                    }
+                }.padding(.horizontal, 18).padding(.bottom, 24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            tabBar
+        }.background(Color(.systemGroupedBackground).ignoresSafeArea())
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(["Главная", "Медиатека", "Поиск"][tab])
+                .font(.system(size: 32, weight: .bold)).frame(maxWidth: .infinity, alignment: .leading)
+            Button { model.settings() } label: { Image(systemName: "gearshape.fill").font(.title2).frame(width: 44, height: 44) }
+                .accessibilityLabel("Настройки")
+            Button { model.classic() } label: { Image(systemName: "ellipsis").font(.title2).frame(width: 44, height: 44) }
+                .accessibilityLabel("Классический интерфейс")
+        }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 10)
+    }
+
+    private var home: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            WaveBanner(playing: model.playing, toggle: { model.wave() })
+            if model.songs.isEmpty { library } else { Text("Для вас").font(.title2.bold()) }
+            ForEach(model.songs, id: \.key) { song in
+                Button { song.play() } label: {
+                    HStack(spacing: 12) {
+                        cover(song.cover).frame(width: 52, height: 52)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(song.title).font(.body.weight(.medium)).lineLimit(1)
+                            Text(song.artist).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                        }
+                        Spacer(); Image(systemName: "play.fill").foregroundColor(.accentColor)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(song.title), \(song.artist), воспроизвести")
+            }
+        }
+    }
+
+    private var library: some View {
+        VStack(spacing: 10) {
+            row("heart.fill", "Любимые", "Собранные вами треки") { model.likes() }
+            row("clock.arrow.circlepath", "История", "Недавно прослушанное") { model.history() }
+            row("arrow.down.circle.fill", "Загрузки", "Сохранённое для офлайна") { model.downloads() }
+            row("music.note.list", "Локальная музыка", "Файлы на устройстве") { model.library() }
+        }
+    }
+
+    private func row(_ icon: String, _ title: String, _ subtitle: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.title3).frame(width: 44, height: 44)
+                    .background(Color.accentColor.opacity(0.15)).clipShape(RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body.weight(.medium)); Text(subtitle).font(.caption).foregroundColor(.secondary)
+                }
+                Spacer(); Image(systemName: "chevron.right").font(.footnote).foregroundColor(.secondary)
+            }.padding(12).background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+        }.buttonStyle(.plain).accessibilityLabel(title)
+    }
+
+    private var search: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                TextField("Треки, исполнители", text: $query)
+                    .textFieldStyle(.roundedBorder).submitLabel(.search)
+                    .onSubmit { let t = query.trimmingCharacters(in: .whitespacesAndNewlines); if !t.isEmpty { model.search(query: t) } }
+                if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button("Найти") { model.search(query: query.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            Text("Введите название или исполнителя и нажмите «Найти»").font(.footnote).foregroundColor(.secondary)
+        }
+    }
+
+    private var tabBar: some View {
+        HStack {
+            ForEach(tabs.indices, id: \.self) { i in
+                Button { tab = i } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: tabs[i].1).font(.system(size: 20))
+                        Text(tabs[i].0).font(.caption2)
+                    }.frame(maxWidth: .infinity).foregroundColor(i == tab ? .accentColor : .secondary)
+                }.buttonStyle(.plain).accessibilityLabel(tabs[i].0)
+                    .accessibilityAddTraits(i == tab ? .isSelected : [])
+            }
+        }.padding(.vertical, 8).padding(.horizontal, 6)
+            .background(Color(.systemBackground).ignoresSafeArea(edges: .bottom))
+    }
+
+    @ViewBuilder private func cover(_ s: String) -> some View {
+        if let u = URL(string: s), u.scheme == "https" {
+            AsyncImage(url: u) { phase in
+                if let img = phase.image { img.resizable().scaledToFill() } else { gradient }
+            }.clipShape(RoundedRectangle(cornerRadius: 10))
+        } else { gradient.clipShape(RoundedRectangle(cornerRadius: 10)) }
+    }
+
+    private var gradient: some View {
+        LinearGradient(colors: [.accentColor.opacity(0.7), .purple.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }

@@ -1,6 +1,8 @@
 package io.github.audiz
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,6 +16,8 @@ import io.github.audiz.ui.LocalMiniPlayer
 import platform.UIKit.UIViewController
 
 interface TaktMiniFactory {
+    fun createHome(): UIViewController
+    fun renderHome(controller: UIViewController, model: TaktHomeModel)
     fun create(): UIViewController
     fun render(controller: UIViewController, model: TaktModel)
 }
@@ -47,7 +51,15 @@ class TaktModel internal constructor(state: PlayerUiState, private val actions: 
 
 @Composable
 internal fun TaktApp(factory: TaktMiniFactory) {
-    CompositionLocalProvider(LocalMiniPlayer provides { state, actions, modifier ->
+    CompositionLocalProvider(LocalHome provides { links ->
+        val model = TaktHomeModel(links)
+        UIKitViewController(
+            factory = { factory.createHome() },
+            modifier = Modifier.fillMaxSize(),
+            update = { factory.renderHome(it, model) },
+            properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true)
+        )
+    }, LocalMiniPlayer provides { state, actions, modifier ->
         UIKitViewController(
             factory = { factory.create() },
             modifier = modifier.fillMaxWidth().height(68.dp),
@@ -55,4 +67,33 @@ internal fun TaktApp(factory: TaktMiniFactory) {
             properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true)
         )
     }) { App() }
+}
+
+class TaktSong internal constructor(
+    private val track: io.github.audiz.models.FullTrackInfo,
+    private val vm: SearchViewModel
+) {
+    val key = track.id
+    val title = track.title
+    val artist = track.artists.joinToString { it.name }
+    val cover = CoverImageLoader.formatCoverUrl(track.coverUri, 200).orEmpty()
+    fun play() { vm.playHomeFreshTrack(track) }
+}
+
+class TaktHomeModel internal constructor(private val links: HomeLinks) {
+    private val vm = links.vm
+    val playing = vm.isWaveMode && vm.playerIsPlaying && !vm.playerIsPaused
+    val songs = vm.homeFreshTracks.distinctBy { it.id }.map { TaktSong(it, vm) }
+    fun settings() { links.settings() }
+    fun classic() { links.classic() }
+    fun library() { links.library() }
+    fun wave() { vm.togglePlayPauseWave() }
+    fun likes() { vm.loadLikesPlaylist() }
+    fun history() { vm.loadHistory() }
+    fun downloads() { vm.loadDownloadedTracksPlaylist() }
+    fun search(query: String) {
+        if (query.isBlank()) return
+        vm.searchQuery = query.trim()
+        vm.performSearch()
+    }
 }
