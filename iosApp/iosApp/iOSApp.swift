@@ -620,6 +620,19 @@ private func tapProcessCallback(
     }
 }
 
+// Xcode 16 imports the Create result as Unmanaged, newer SDKs manage it directly.
+private func ownedTap(_ tap: Unmanaged<MTAudioProcessingTap>) -> MTAudioProcessingTap {
+    tap.takeRetainedValue()
+}
+
+private func ownedTap(_ tap: MTAudioProcessingTap) -> MTAudioProcessingTap { tap }
+
+private func makeTap<T>(_ create: (UnsafeMutablePointer<T?>) -> OSStatus) -> (OSStatus, T?) {
+    var result: T?
+    let status = create(&result)
+    return (status, result)
+}
+
 class SwiftAudioTapAttacher: NSObject, IosAudioTapAttacher {
     func attachTap(playerItem: AVPlayerItem) {
         let asset = playerItem.asset
@@ -637,15 +650,16 @@ class SwiftAudioTapAttacher: NSObject, IosAudioTapAttacher {
                 process: tapProcessCallback
             )
 
-            var tap: MTAudioProcessingTap?
-            let err = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, 1, &tap)
+            let (err, tap) = makeTap { output in
+                MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, 1, output)
+            }
             guard err == noErr, let tap = tap else {
                 print("SwiftAudioTapAttacher: Ошибка MTAudioProcessingTapCreate: \(err)")
                 return
             }
 
             let specificParam = AVMutableAudioMixInputParameters(track: audioTrack)
-            specificParam.audioTapProcessor = tap
+            specificParam.audioTapProcessor = ownedTap(tap)
             let specificMix = AVMutableAudioMix()
             specificMix.inputParameters = [specificParam]
             playerItem.audioMix = specificMix
