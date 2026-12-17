@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleDisplayName</key>
+    <string>Такт</string>
     <key>CFBundleDevelopmentRegion</key>
     <string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>CFBundleExecutable</key>
@@ -97,9 +99,9 @@
         <true/>
     </dict>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>YamSync использует локальную сеть для быстрой передачи плейлистов и треков между вашими устройствами.</string>
+    <string>Такт использует локальную сеть для быстрой передачи плейлистов и треков между вашими устройствами.</string>
     <key>NSCameraUsageDescription</key>
-    <string>YamSync использует камеру для быстрого сканирования QR-кода синхронизации с другими устройствами.</string>
+    <string>Такт использует камеру для быстрого сканирования QR-кода синхронизации с другими устройствами.</string>
 </dict>
 </plist>
 
