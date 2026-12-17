@@ -118,6 +118,9 @@ data class TrackInfo(
     val coverUri: String? = null,
     val albums: List<FullAlbumInfo> = emptyList(),
     val r128: TrackR128Info? = null,
+    val version: String? = null,
+    val available: Boolean = false,
+    val contentWarning: String? = null,
 ) {
     fun toFullTrackInfo(): FullTrackInfo = FullTrackInfo(
         id = id,
@@ -126,6 +129,9 @@ data class TrackInfo(
         artists = artists.map { FullArtistInfo(id = it.id, name = it.name) },
         coverUri = coverUri,
         r128 = r128,
+        contentWarning = contentWarning,
+        version = version,
+        available = available,
     )
 }
 
@@ -169,6 +175,7 @@ data class FullTrackInfo(
     val albums: List<FullAlbumInfo> = emptyList(),
     val coverUri: String? = null,
     val r128: TrackR128Info? = null,
+    val contentWarning: String? = null,
 )
 
 fun isLocalTrackId(id: String?): Boolean {

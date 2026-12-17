@@ -35,6 +35,7 @@ final class TaktFactory: NSObject, TaktMiniFactory {
 
 struct TaktBar: View {
     let model: TaktModel
+    @AppStorage("takt.originalOnly") private var originalOnly = false
 
     private var progress: Double {
         let value = model.fraction
@@ -108,6 +109,13 @@ struct TaktBar: View {
         .frame(height: 68)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contextMenu {
+            Button {
+                originalOnly.toggle()
+            } label: {
+                Label("Предпочитать Explicit", systemImage: originalOnly ? "circle" : "checkmark.circle.fill")
+            }
+        }
         .simultaneousGesture(
             DragGesture(minimumDistance: 20).onEnded { value in
                 guard value.translation.height < -30,

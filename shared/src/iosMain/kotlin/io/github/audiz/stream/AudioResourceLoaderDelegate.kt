@@ -9,6 +9,9 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import io.github.audiz.player.explicitAlternative
 import platform.AVFoundation.*
 import platform.Foundation.*
 import platform.darwin.NSObject
@@ -32,14 +35,41 @@ class AudioResourceLoaderDelegate(
     private val activeJobs = mutableMapOf<AVAssetResourceLoadingRequest, Job>()
     private var cachedMeta: TrackStreamMeta? = null
 
-    private suspend fun getOrFetchMeta(): TrackStreamMeta? {
-        cachedMeta?.let { return it }
+    // AVPlayer can request metadata and bytes concurrently. Both must use the same recording.
+    private val metaLock = Mutex()
+
+    private suspend fun preferredStream(): TrackStreamMeta? {
+        if (NSUserDefaults.standardUserDefaults.boolForKey("takt.originalOnly")) return null
+        if ((trackId.toLongOrNull() ?: 0L) <= 0L) return null
         return try {
-            val meta = repository.getTrackStreamMeta(trackId, quality)
-            cachedMeta = meta
-            if (meta != null) {
-                onMetaLoaded?.invoke(meta)
+            withTimeoutOrNull(1800L) {
+                val source = repository.getTracksDetails(listOf(trackId)).result
+                    .firstOrNull { it.id == trackId } ?: return@withTimeoutOrNull null
+                if (source.contentWarning.equals("explicit", true) || source.title.isBlank()) {
+                    return@withTimeoutOrNull null
+                }
+                val artist = source.artists.firstOrNull()?.name ?: return@withTimeoutOrNull null
+                val hits = repository.searchClient.searchInstant(
+                    "$artist ${source.title}", types = "track"
+                ).items.mapNotNull { it.track }
+                val match = explicitAlternative(source, hits) ?: return@withTimeoutOrNull null
+                repository.getTrackStreamMeta(match.id, quality)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun getOrFetchMeta(): TrackStreamMeta? = metaLock.withLock {
+        cachedMeta?.let { return@withLock it }
+        try {
+            val alternative = preferredStream()
+            val meta = alternative ?: repository.getTrackStreamMeta(trackId, quality)
+            cachedMeta = meta
+            // Never save a replacement under the original recording's library ID.
+            if (alternative == null) onMetaLoaded?.invoke(meta)
             meta
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
