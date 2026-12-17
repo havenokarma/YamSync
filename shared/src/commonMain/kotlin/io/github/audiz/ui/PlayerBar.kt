@@ -28,13 +28,20 @@ import io.github.audiz.player.PlayerActions
 import io.github.audiz.player.PlayerUiState
 import kotlinx.coroutines.delay
 
+internal val LocalMiniPlayer = androidx.compose.runtime.staticCompositionLocalOf<
+    (@Composable (PlayerUiState, PlayerActions, Modifier) -> Unit)?
+> { null }
+
 @Composable
 fun PlayerBar(
     state: PlayerUiState,
     actions: PlayerActions,
     modifier: Modifier = Modifier
 ) {
-    if (state.isMobile) {
+    val nativeBar = LocalMiniPlayer.current
+    if (state.isMobile && nativeBar != null && !state.isLocalTrack && !state.isThematicWave) {
+        nativeBar(state, actions, modifier)
+    } else if (state.isMobile) {
         MobileMiniPlayerBar(
             state = state,
             actions = actions,

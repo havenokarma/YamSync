@@ -15,7 +15,7 @@ import kotlin.native.setUnhandledExceptionHook
 import kotlinx.cinterop.ExperimentalForeignApi
 
 @OptIn(ExperimentalNativeApi::class, ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
-fun MainViewController(): UIViewController {
+fun MainViewController(factory: TaktMiniFactory): UIViewController {
     setUnhandledExceptionHook { throwable ->
         val stack = throwable.stackTraceToString()
         // 1. Безопасный прямой вывод в stderr через POSIX fprintf (без форматирования Objective-C и PAC-ловушек)
@@ -33,7 +33,7 @@ fun MainViewController(): UIViewController {
     }
     return ComposeUIViewController(configure = {
         enforceStrictPlistSanityCheck = false
-    }) { App() }
+    }) { TaktApp(factory) }
 }
 
 fun registerIosTrackSigner(provider: IosTrackSignerProvider) {

@@ -1,0 +1,45 @@
+package io.github.audiz
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.UIKitInteropProperties
+import androidx.compose.ui.viewinterop.UIKitViewController
+import io.github.audiz.player.PlayerActions
+import io.github.audiz.player.PlayerUiState
+import io.github.audiz.ui.CoverImageLoader
+import io.github.audiz.ui.LocalMiniPlayer
+import platform.UIKit.UIViewController
+
+interface TaktMiniFactory {
+    fun create(): UIViewController
+    fun render(controller: UIViewController, model: TaktModel)
+}
+
+class TaktModel internal constructor(state: PlayerUiState, private val actions: PlayerActions) {
+    val title = state.trackTitle
+    val artist = state.artistName
+    val cover = CoverImageLoader.formatCoverUrl(state.coverUri, 200).orEmpty()
+    val playing = state.isActivelyPlaying
+    val fraction = state.progress.toDouble()
+    val canSkip = actions.onNext != null && !state.isNextLoading
+    val canToggle = !state.isPlayLoading
+
+    fun expand() { actions.onExpandMobilePlayer?.invoke() }
+    fun toggle() { if (canToggle) actions.onPlayPause() }
+    fun next() { if (canSkip) actions.onNext?.invoke() }
+}
+
+@Composable
+internal fun TaktApp(factory: TaktMiniFactory) {
+    CompositionLocalProvider(LocalMiniPlayer provides { state, actions, modifier ->
+        UIKitViewController(
+            factory = { factory.create() },
+            modifier = modifier.fillMaxWidth().height(68.dp),
+            update = { factory.render(it, TaktModel(state, actions)) },
+            properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true)
+        )
+    }) { App() }
+}
