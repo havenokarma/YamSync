@@ -3,6 +3,8 @@ package io.github.audiz
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,7 +24,7 @@ interface TaktMiniFactory {
     fun render(controller: UIViewController, model: TaktModel)
 }
 
-class TaktModel internal constructor(state: PlayerUiState, private val actions: PlayerActions) {
+class TaktModel internal constructor(state: PlayerUiState, private val actions: PlayerActions, val dark: Boolean) {
     val title = state.trackTitle
     val artist = state.artistName
     val cover = CoverImageLoader.formatCoverUrl(state.coverUri, 200).orEmpty()
@@ -61,10 +63,11 @@ internal fun TaktApp(factory: TaktMiniFactory) {
             properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true)
         )
     }, LocalMiniPlayer provides { state, actions, modifier ->
+        val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
         UIKitViewController(
             factory = { factory.create() },
             modifier = modifier.fillMaxWidth().height(68.dp),
-            update = { factory.render(it, TaktModel(state, actions)) },
+            update = { factory.render(it, TaktModel(state, actions, dark)) },
             properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true)
         )
     }) { App() }
@@ -82,7 +85,7 @@ class TaktSong internal constructor(
 }
 
 class TaktHomeModel internal constructor(private val links: HomeLinks) {
-    val player = TaktModel(links.player, links.actions)
+    val player = TaktModel(links.player, links.actions, links.dark)
     val dark = links.dark
     private val vm = links.vm
     val playing = vm.isWaveMode && vm.playerIsPlaying && !vm.playerIsPaused

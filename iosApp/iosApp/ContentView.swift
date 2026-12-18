@@ -20,6 +20,8 @@ struct ContentView: View {
 }
 
 final class TaktFactory: NSObject, TaktMiniFactory {
+    private let navigation = TaktNavigation()
+
     func createHome() -> UIViewController {
         UIHostingController<TaktHome?>(rootView: nil)
     }
@@ -30,7 +32,7 @@ final class TaktFactory: NSObject, TaktMiniFactory {
         if host.overrideUserInterfaceStyle != style { host.overrideUserInterfaceStyle = style }
         let feed = host.rootView?.feed ?? PlaybackFeed(model.player)
         feed.model = model.player
-        host.rootView = TaktHome(model: model, feed: feed)
+        host.rootView = TaktHome(model: model, feed: feed, navigation: navigation)
     }
 
     func create() -> UIViewController {
@@ -42,6 +44,8 @@ final class TaktFactory: NSObject, TaktMiniFactory {
 
     func render(controller: UIViewController, model: TaktModel) {
         guard let host = controller as? UIHostingController<TaktBar?> else { return }
+        let style: UIUserInterfaceStyle = model.dark ? .dark : .light
+        if host.overrideUserInterfaceStyle != style { host.overrideUserInterfaceStyle = style }
         if let bar = host.rootView {
             bar.feed.model = model
         } else {
@@ -146,6 +150,7 @@ struct TaktBar: View {
                 advanced = true
                 expanded = false
             }
+            .preferredColorScheme(feed.model.dark ? .dark : .light)
         }
         .contextMenu {
             Button {
@@ -376,11 +381,17 @@ struct WaveBanner: View {
 
 
 
+final class TaktNavigation: ObservableObject {
+    @Published var tab = 0
+    @Published var query = ""
+}
+
 struct TaktHome: View {
     let model: TaktHomeModel
     let feed: PlaybackFeed
-    @State private var tab = 0
-    @State private var query = ""
+    @ObservedObject var navigation: TaktNavigation
+    private var tab: Int { navigation.tab }
+    private var query: String { navigation.query }
     private let tabs = [("Главная", "house.fill"), ("Медиатека", "square.stack.fill"), ("Поиск", "magnifyingglass")]
 
     var body: some View {
@@ -397,6 +408,7 @@ struct TaktHome: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .id(tab)
             .clipped()
             VStack(spacing: 8) {
                 if model.player.hasTrack {
@@ -486,12 +498,12 @@ struct TaktHome: View {
     private var search: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                TextField("Треки, исполнители", text: $query)
+                TextField("Треки, исполнители", text: $navigation.query)
                     .textFieldStyle(.roundedBorder).submitLabel(.search)
                     .onSubmit { let t = query.trimmingCharacters(in: .whitespacesAndNewlines); if !t.isEmpty { model.search(query: t) } }
-                if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Button("Найти") { model.search(query: query.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.borderedProminent).fixedSize()
                 }
             }
             Text("Введите название или исполнителя и нажмите «Найти»").font(.footnote).foregroundColor(.secondary)
@@ -501,7 +513,7 @@ struct TaktHome: View {
     private var tabBar: some View {
         HStack(spacing: 0) {
             ForEach(tabs.indices, id: \.self) { i in
-                Button { tab = i } label: {
+                Button { navigation.tab = i } label: {
                     VStack(spacing: 2) {
                         Image(systemName: tabs[i].1)
                             .font(.system(size: 20))
