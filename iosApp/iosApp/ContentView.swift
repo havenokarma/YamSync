@@ -990,3 +990,4 @@ struct TaktDiscover: View {
         return [Color(hue: h, saturation: 0.72, brightness: 0.88), Color(hue: (h + 0.18).truncatingRemainder(dividingBy: 1), saturation: 0.78, brightness: 0.62)]
     }
 }
+// CI-only Swift cache probe
