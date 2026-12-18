@@ -785,7 +785,8 @@ private fun LyricsSyncOffsetBar(
 
         if (isSynced) {
             Text(
-                text = "Удерживайте строку, чтобы синхронизировать с текущим моментом",
+                text = if (LocalTaktStyle.current) "Удерживайте строку для синхронизации"
+                    else "Удерживайте строку, чтобы синхронизировать с текущим моментом",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),
                 maxLines = 1,

@@ -417,7 +417,7 @@ private fun SettingsMenuRow(title: String, icon: ImageVector, summary: String?, 
                     text = summary,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = if (LocalTaktStyle.current) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }

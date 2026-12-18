@@ -186,7 +186,7 @@ fun PlaylistsDialog(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Локальные коллекции и Яндекс Музыка",
+                                    text = if (LocalTaktStyle.current) "На устройстве и в Яндексе" else "Локальные коллекции и Яндекс Музыка",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,

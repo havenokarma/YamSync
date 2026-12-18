@@ -48,8 +48,9 @@ final class TaktFactory: NSObject, TaktMiniFactory {
 
     func create() -> UIViewController {
         let host = UIHostingController<TaktBar?>(rootView: nil)
-        host.view.backgroundColor = .clear
-        host.view.isOpaque = false
+        // The separate UIKit view in lists cannot blur the Compose surface behind it.
+        host.view.backgroundColor = .systemBackground
+        host.view.isOpaque = true
         return host
     }
 
@@ -148,7 +149,7 @@ struct TaktBar: View {
         .padding(.horizontal, 10)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(height: 68)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .fullScreenCover(isPresented: $expanded, onDismiss: {
@@ -670,6 +671,7 @@ struct TaktCollection: View {
                     }
                 }
                 .listStyle(.plain)
+                .padding(.bottom, 8)
                 .id(model.title)
                 .tint(.indigo)
                 .onAppear { focusTrack(proxy) }

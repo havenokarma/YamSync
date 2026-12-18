@@ -63,7 +63,8 @@ internal fun LocalPlaylistsTab(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Папки и файлы устройства",
+                        text = if (io.github.audiz.ui.LocalTaktStyle.current) "Папки и файлы" else "Папки и файлы устройства",
+                        modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
