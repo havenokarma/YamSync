@@ -1,7 +1,7 @@
 name: Takt iOS
 on:
   push:
-    branches: [takt-ios, ci/takt-performance]
+    branches: [takt-ios, ci/takt-arm-check]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, macos-26-intel]
+        runner: [macos-26]
     runs-on: ${{ matrix.runner }}
 
     steps:
