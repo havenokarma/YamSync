@@ -156,7 +156,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "cd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
+			shellScript = "cd \"$SRCROOT/..\"\nif [ \"$TAKT_REUSE_NATIVE\" = YES ] && [ \"$CONFIGURATION\" = Release ] && [ \"$PLATFORM_NAME\" = iphoneos ]; then\n  set -e\n  resources=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\n  mkdir -p \"$resources\"\n  cp -R .takt-native/compose-resources \"$resources/\"\nelse\n  ./gradlew :shared:embedAndSignAppleFrameworkForXcode --build-cache --stacktrace\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
