@@ -100,7 +100,8 @@ internal class CollectionLinks(
     val tracks: Boolean,
     val wave: Boolean,
     val back: () -> Unit,
-    val advanced: () -> Unit,
+    val remove: (io.github.audiz.models.FullTrackInfo) -> Unit,
+    val deletePlaylist: () -> Unit,
     val add: (io.github.audiz.models.FullTrackInfo) -> Unit
 )
 internal val LocalCollection = staticCompositionLocalOf<(@Composable (CollectionLinks) -> Unit)?> { null }
@@ -112,7 +113,7 @@ internal class HomeLinks(
     val vm: SearchViewModel,
     val settings: () -> Unit,
     val library: () -> Unit,
-    val classic: () -> Unit
+    val devices: () -> Unit
 )
 
 internal val LocalHome = staticCompositionLocalOf<(@Composable (HomeLinks) -> Unit)?> { null }
@@ -220,15 +221,32 @@ fun App() {
         background = if (isDarkTheme) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color(0xFFF2F2F7),
         surface = if (isDarkTheme) androidx.compose.ui.graphics.Color(0xFF1C1C1E) else androidx.compose.ui.graphics.Color.White,
         surfaceContainerHigh = if (isDarkTheme) androidx.compose.ui.graphics.Color(0xFF2C2C2E) else androidx.compose.ui.graphics.Color(0xFFF2F2F7),
+        surfaceContainer = if (isDarkTheme) androidx.compose.ui.graphics.Color(0xFF1C1C1E) else androidx.compose.ui.graphics.Color.White,
+        surfaceVariant = if (isDarkTheme) androidx.compose.ui.graphics.Color(0xFF363639) else androidx.compose.ui.graphics.Color(0xFFE9E9EE),
+        onSurfaceVariant = if (isDarkTheme) androidx.compose.ui.graphics.Color(0xFFB5B5BB) else androidx.compose.ui.graphics.Color(0xFF595960),
+        outlineVariant = if (isDarkTheme) androidx.compose.ui.graphics.Color(0xFF38383A) else androidx.compose.ui.graphics.Color(0xFFD8D8DC),
         surfaceTint = androidx.compose.ui.graphics.Color.Transparent
     )
-    MaterialTheme(colorScheme = palette) {
+    val type = MaterialTheme.typography
+    val phoneType = if (!taktStyle) type else type.copy(
+        titleLarge = type.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp),
+        titleMedium = type.titleMedium.copy(fontSize = 17.sp, lineHeight = 22.sp),
+        bodyMedium = type.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
+        bodySmall = type.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+        labelMedium = type.labelMedium.copy(fontSize = 13.sp, lineHeight = 17.sp)
+    )
+    val phoneShapes = if (!taktStyle) MaterialTheme.shapes else Shapes(
+        extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(10.dp),
+        medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(18.dp),
+        extraLarge = RoundedCornerShape(22.dp)
+    )
+    MaterialTheme(colorScheme = palette, typography = phoneType, shapes = phoneShapes) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
         ) {
         BoxWithConstraints(Modifier.fillMaxSize().appWallpaper()) {
-            val isLandscapeMobile = searchViewModel.uiMode == "mobile" &&
+            val isLandscapeMobile = !taktStyle && searchViewModel.uiMode == "mobile" &&
                 maxWidth >= 600.dp && maxWidth > maxHeight
 
             // Открытый для просмотра список остаётся видимым, даже если в нём нет треков.
@@ -407,9 +425,8 @@ fun App() {
             )
 
             val nativeHome = LocalHome.current
-            var classicHome by remember { mutableStateOf(false) }
             val showNativeHome = isMobileUi && !usesCompactFullPlayer && nativeHome != null &&
-                !showTracksScreen && !isSearchVisible && !nav.showCollections && !classicHome
+                !showTracksScreen && !isSearchVisible && !nav.showCollections
             val isBackGoingToFolderBrowser = searchViewModel.tracksListOrigin == TracksListOrigin.FOLDER_BROWSER && searchViewModel.activeBrowsedFolderSource != null
             val isBackGoingToMobilePlayer = isMobileUi && searchViewModel.tracksListOrigin == TracksListOrigin.MOBILE_PLAYER
 
@@ -441,8 +458,7 @@ fun App() {
                 }
             }
             val collection = LocalCollection.current
-            var expandedList by remember(showTracksScreen, isSearchVisible) { mutableStateOf(false) }
-            val useCollection = isMobileUi && !classicHome && collection != null &&
+            val useCollection = isMobileUi && collection != null &&
                 (showTracksScreen || isSearchVisible) && !nav.showCollections
             val mainContent: @Composable () -> Unit = {
                 val effectiveHeroCoverUri = searchViewModel.pinnedHomeHeroCoverUri ?: playerState.coverUri
@@ -856,19 +872,20 @@ fun App() {
                     )
                 } else {
                     Box(Modifier.fillMaxSize().padding(paddingValues)) {
-                        if (useCollection && collection != null && !expandedList) {
+                        if (useCollection && collection != null) {
                             val back: () -> Unit = if (showTracksScreen) goBackFromTracks else {
                                 { searchViewModel.clearSearch() }
                             }
                             BackHandler(enabled = true, onBack = back)
                             collection(CollectionLinks(searchViewModel, isDarkTheme, showTracksScreen,
-                                isWaveQueue, back, { expandedList = true },
+                                isWaveQueue, back,
+                                { dialog = AppDialog.PlayerTrackRemoval(it) },
+                                {
+                                    searchViewModel.localPlaylists.firstOrNull {
+                                        it.title == searchViewModel.currentScreenTitle
+                                    }?.let { dialog = AppDialog.DeleteLocalPlaylist(it) }
+                                },
                                 { dialog = AppDialog.AddToPlaylist(it) }))
-                        } else if (useCollection && expandedList) {
-                            Column {
-                                TextButton(onClick = { expandedList = false }) { Text("‹ К списку") }
-                                Box(Modifier.weight(1f)) { mainContent() }
-                            }
                         } else if (showNativeHome && nativeHome != null) {
                             LaunchedEffect(searchViewModel.editorialPlaylists.size) {
                                 if (searchViewModel.editorialPlaylists.isNotEmpty()) {
@@ -885,15 +902,8 @@ fun App() {
                                     searchViewModel.resetBrowsedFolder()
                                     dialog = AppDialog.MediaLibrary
                                 },
-                                classic = { classicHome = true }
+                                devices = { showYamSyncDialog = true }
                             ))
-                        } else if (classicHome && !showTracksScreen && !isSearchVisible && !nav.showCollections) {
-                            Column {
-                                androidx.compose.material3.TextButton(onClick = { classicHome = false }) {
-                                    androidx.compose.material3.Text("‹ Такт")
-                                }
-                                Box(Modifier.weight(1f)) { mainContent() }
-                            }
                         } else {
                             mainContent()
                         }

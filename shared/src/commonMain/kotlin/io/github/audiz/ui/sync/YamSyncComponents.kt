@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.audiz.ui.LocalTaktStyle
 import io.github.audiz.sync.YamSyncConnectionState
 import io.github.audiz.sync.YamSyncKnownDevice
 import io.github.audiz.sync.YamSyncManager
@@ -72,10 +73,11 @@ internal fun SyncSegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val takt = LocalTaktStyle.current
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        modifier = modifier.fillMaxWidth().height(40.dp)
+        modifier = modifier.fillMaxWidth().height(if (takt) 46.dp else 40.dp)
     ) {
         Row(modifier = Modifier.fillMaxSize().padding(3.dp)) {
             options.forEachIndexed { index, title ->
@@ -86,7 +88,11 @@ internal fun SyncSegmentedControl(
                         .weight(title.length.coerceAtLeast(4).toFloat())
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(9.dp))
-                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .background(when {
+                            !selected -> Color.Transparent
+                            takt -> MaterialTheme.colorScheme.surface
+                            else -> MaterialTheme.colorScheme.primary
+                        })
                         .pointerHoverIcon(PointerIcon.Hand)
                         .clickable { onSelect(index) },
                     contentAlignment = Alignment.Center
@@ -95,7 +101,11 @@ internal fun SyncSegmentedControl(
                         text = title,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = when {
+                            !selected -> MaterialTheme.colorScheme.onSurfaceVariant
+                            takt -> MaterialTheme.colorScheme.onSurface
+                            else -> MaterialTheme.colorScheme.onPrimary
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 4.dp)

@@ -268,7 +268,9 @@ fun AddToPlaylistDialog(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
 
-                TabRow(
+                if (LocalTaktStyle.current) {
+                    io.github.audiz.ui.sync.SyncSegmentedControl(tabs, selectedTab, { selectedTab = it; actions.onTabSelected(it) })
+                } else TabRow(
                     selectedTabIndex = selectedTab,
                     modifier = Modifier
                         .fillMaxWidth()

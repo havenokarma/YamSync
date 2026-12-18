@@ -20,6 +20,9 @@ import io.github.audiz.ui.CoverImageLoader
 import io.github.audiz.ui.LocalMiniPlayer
 import platform.UIKit.UIViewController
 import io.github.audiz.models.FullTrackInfo
+import io.github.audiz.models.isLocal
+import io.github.audiz.search.SearchSource
+import io.github.audiz.tracklist.TrackListSortField
 import io.github.audiz.player.PlaybackQueueManager
 
 interface TaktMiniFactory {
@@ -54,7 +57,23 @@ class TaktModel internal constructor(state: PlayerUiState, private val actions: 
             actions.onSeek((value.coerceIn(0.0, 1.0) * seconds * 1000).toLong())
         }
     }
-    fun expand() { actions.onExpandMobilePlayer?.invoke() }
+    val shuffled = state.isShuffle
+    val volume = state.volume.toDouble()
+    val saved = state.isSavedToDisk || state.isLocalTrack
+    val canSave = state.canSaveTrack || saved
+    val artists = state.trackArtists.map { a -> TaktArtist(a.name) { actions.onOpenArtist?.invoke(a) } }
+    fun setVolume(value: Double) { actions.onVolumeChange(value.coerceIn(0.0, 1.0).toFloat()) }
+    fun shuffle() { actions.onToggleShuffle?.invoke() }
+    fun lyrics() { actions.onOpenLyrics?.invoke() }
+    fun info() { actions.onOpenTrackInfo?.invoke() }
+    fun queue() { actions.onOpenQueue?.invoke() }
+    fun equalizer() { actions.onOpenEqualizer?.invoke() }
+    fun save() { actions.onSaveOrManageTrack?.invoke() }
+    fun share() { actions.onShareTrack?.invoke() }
+    fun add() { actions.onAddToPlaylist?.invoke() }
+    fun manage() { actions.onManageTrackRemoval?.invoke() }
+    fun themes() { actions.onOpenWaveThemes?.invoke() }
+    fun resetWave() { actions.onResetWave?.invoke() }
     fun toggle() { if (canToggle) actions.onPlayPause() }
     fun next() { if (canSkip) actions.onNext?.invoke() }
 }
@@ -66,7 +85,7 @@ internal fun TaktApp(factory: TaktMiniFactory) {
         val latest = rememberUpdatedState(links)
         val model = remember(links.vm, links.tracks, links.wave, links.dark) {
             val stable = CollectionLinks(links.vm, links.dark, links.tracks, links.wave,
-                { latest.value.back() }, { latest.value.advanced() }, { latest.value.add(it) })
+                { latest.value.back() }, { latest.value.remove(it) }, { latest.value.deletePlaylist() }, { latest.value.add(it) })
             derivedStateOf {
                 stable.vm.likesRevision
                 TaktCollectionModel(stable)
@@ -79,7 +98,8 @@ internal fun TaktApp(factory: TaktMiniFactory) {
             properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true)
         )
     }, LocalHome provides { links ->
-        val model = TaktHomeModel(links)
+        val shelves = remember(links.vm) { derivedStateOf { buildShelves(links.vm) } }
+        val model = TaktHomeModel(links, shelves.value)
         UIKitViewController(
             factory = { factory.createHome() },
             modifier = Modifier.fillMaxSize(),
@@ -108,14 +128,19 @@ class TaktSong internal constructor(
     fun play() { vm.playHomeFreshTrack(track) }
 }
 
-class TaktHomeModel internal constructor(private val links: HomeLinks) {
+class TaktHomeModel internal constructor(private val links: HomeLinks, val shelves: List<TaktShelf>) {
     val player = TaktModel(links.player, links.actions, links.dark)
     val dark = links.dark
     private val vm = links.vm
     val playing = vm.isWaveMode && vm.playerIsPlaying && !vm.playerIsPaused
     val songs = vm.homeFreshTracks.distinctBy { it.id }.map { TaktSong(it, vm) }
     fun settings() { links.settings() }
-    fun classic() { links.classic() }
+    fun devices() { links.devices() }
+    val busy = vm.isPersonalPlaylistsLoading || vm.isEditorialShowcaseLoading
+    fun reload() {
+        if (!vm.isPersonalPlaylistsLoading && vm.currentAccessToken.isNotBlank()) vm.loadPersonalPlaylists()
+        if (!vm.isEditorialShowcaseLoading) vm.loadEditorialShowcase(forceRefresh = true)
+    }
     fun library() { links.library() }
     fun wave() { vm.togglePlayPauseWave() }
     fun likes() { vm.loadLikesPlaylist() }
@@ -138,6 +163,13 @@ class TaktEntry internal constructor(
     val isSong = track != null
     val liked = track?.let { links.vm.isTrackLiked(it) } == true
     fun favorite() { track?.let { links.vm.toggleLikeTrack(it) } }
+    val local = track?.isLocal == true
+    val artists = track?.artists.orEmpty().filter { it.id > 0L }.map { artist ->
+        TaktArtist(artist.name,
+            { links.vm.startArtistWave(artist.id.toString(), artist.name) },
+            { links.vm.loadArtistTracks(artist.id.toString(), artist.name) })
+    }
+    fun manage() { track?.let { links.remove(it) } }
     fun openItem() = select()
     fun enqueue() { track?.let { links.vm.addToUpNext(it) } }
     fun add() { track?.let { links.add(it) } }
@@ -186,6 +218,84 @@ class TaktCollectionModel internal constructor(private val links: CollectionLink
             }
         }
     fun back() = links.back()
-    fun advanced() = links.advanced()
+    val search = !links.tracks
+    val sortable = links.tracks && !links.wave
+    val sortLabel = vm.currentTrackListSort.label()
+    val canDownload = sortable && !vm.isDownloadedTracksScreen
+    val canRefresh = sortable && vm.isDownloadedTracksScreen
+    val canDelete = canRefresh && vm.localPlaylists.any { it.title == title }
+    val downloadLabel = vm.activePlaylistDownloadProgress?.let { progress ->
+        val count = if (progress.totalCount > 0) " · ${progress.downloadedCount}/${progress.totalCount}" else ""
+        "Скачивание$count · ${progress.playlistTitle}"
+    }.orEmpty()
+    val downloading = downloadLabel.isNotEmpty()
+    val sourceName = vm.searchSource.name
+    val youtube = vm.isYouTubeEnabled
+    val soundCloud = vm.isSoundCloudEnabled
+    private val request = vm.queueScrollRequest?.takeIf { links.tracks }
+    val target = request?.let { r ->
+        val i = vm.displayedTracks.indexOfFirst { PlaybackQueueManager.isSameTrack(it, r.trackId) }
+        rows.getOrNull(i)?.key
+    }.orEmpty()
+    fun scrolled() { request?.let { vm.consumeQueueScrollRequest(it) } }
+    fun sort(field: String) { if (sortable) vm.selectTrackListSort(TrackListSortField.valueOf(field)) }
+    fun source(name: String) { if (search) vm.selectSearchSource(SearchSource.valueOf(name)) }
+    fun loadAll() { if (more) vm.loadAllRemainingPages() }
+    fun cancelDownload() { vm.cancelPlaylistDownload() }
+    fun downloadAll() { if (canDownload) vm.downloadCurrentTrackListToLocal() }
+    fun downloadSelection(keys: List<String>) {
+        val selected = keys.toSet()
+        val tracks = vm.displayedTracks.filterIndexed { i, t -> "song:$i:${t.id}" in selected }
+        if (canDownload && tracks.isNotEmpty()) vm.downloadSelectedTracksToLocal(tracks)
+    }
+    fun deletePlaylist() { if (canDelete) links.deletePlaylist() }
+    fun refresh() {
+        if (!canRefresh) return
+        val playlist = vm.localPlaylists.firstOrNull { it.title == title }
+        val path = vm.activeQueueFolderPath
+        when {
+            playlist != null -> vm.openLocalPlaylist(playlist)
+            path != null -> vm.openFolderPlaylist(folderPath = path,
+                folderName = vm.activeQueueFolderName ?: title, source = vm.activeQueueSource,
+                origin = vm.tracksListOrigin, isRecursive = vm.playbackSessionManager.currentSession?.isRecursive ?: true)
+            else -> vm.loadDownloadedTracksPlaylist()
+        }
+    }
     fun nextPage() { if (more && !vm.isLoading && vm.canLoadMore) vm.loadNextPage() }
 }
+
+class TaktArtist internal constructor(
+    val name: String, private val radio: () -> Unit = {}, private val show: () -> Unit
+) {
+    fun browse() = show()
+    fun wave() = radio()
+}
+
+class TaktCard internal constructor(
+    val key: String, val title: String, val subtitle: String, uri: String?,
+    private val select: () -> Unit
+) {
+    val cover = CoverImageLoader.formatCoverUrl(uri, 400).orEmpty()
+    fun playOrOpen() = select()
+}
+
+class TaktShelf internal constructor(val key: String, val title: String, val cards: List<TaktCard>)
+
+private fun buildShelves(vm: SearchViewModel): List<TaktShelf> = listOf(
+    TaktShelf("personal", "Для вас", vm.personalPlaylists.mapNotNull { item ->
+        val p = item.playlist?.takeIf { it.canOpen } ?: return@mapNotNull null
+        TaktCard(p.stableKey.toString(), item.displayTitle, item.description.orEmpty(), p.cover?.uri) {
+            if (p.playlistUuid.isNotBlank()) vm.loadPlaylistByUuid(p.playlistUuid, item.displayTitle)
+            else vm.loadPlaylistTracks(p.uid, p.kind, item.displayTitle)
+        }
+    }.distinctBy { it.key }),
+    TaktShelf("charts", "Чарты", vm.editorialCharts.mapIndexed { i, chart ->
+        TaktCard("chart:$i", chart.title, chart.description.orEmpty(), chart.coverUri) { vm.loadChart(chart) }
+    }),
+    TaktShelf("editorial", "Плейлисты", vm.editorialPlaylists.mapIndexed { i, p ->
+        TaktCard("playlist:$i", p.title, p.description.orEmpty(), p.coverUri) { vm.loadPlaylist(p) }
+    }),
+    TaktShelf("new", "Новые релизы", vm.combinedNewReleases.mapIndexed { i, album ->
+        TaktCard("album:$i", album.title, album.artists.joinToString(", "), album.coverUri) { vm.openNewRelease(album) }
+    })
+).filter { it.cards.isNotEmpty() }

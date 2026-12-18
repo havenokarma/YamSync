@@ -460,6 +460,9 @@ private fun PlaylistDownloadReportDialog(
     onDismiss: () -> Unit
 ) {
     AlertDialog(
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = if (io.github.audiz.ui.LocalTaktStyle.current) MaterialTheme.colorScheme.surface
+            else androidx.compose.material3.AlertDialogDefaults.containerColor,
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -529,6 +532,9 @@ private fun DeleteTrackConfirmDialog(
         }
     }
     AlertDialog(
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = if (io.github.audiz.ui.LocalTaktStyle.current) MaterialTheme.colorScheme.surface
+            else androidx.compose.material3.AlertDialogDefaults.containerColor,
         onDismissRequest = onDismiss,
         icon = {
             Icon(

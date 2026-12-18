@@ -38,6 +38,9 @@ internal fun AddSourceDialog(
     val clipboardManager = LocalClipboardManager.current
 
     AlertDialog(
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = if (io.github.audiz.ui.LocalTaktStyle.current) MaterialTheme.colorScheme.surface
+            else androidx.compose.material3.AlertDialogDefaults.containerColor,
         onDismissRequest = onDismiss,
         title = {
             Row(
@@ -221,6 +224,9 @@ internal fun CreatePlaylistDialog(
     var desc by remember { mutableStateOf("") }
 
     AlertDialog(
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = if (io.github.audiz.ui.LocalTaktStyle.current) MaterialTheme.colorScheme.surface
+            else androidx.compose.material3.AlertDialogDefaults.containerColor,
         onDismissRequest = onDismiss,
         title = { Text("Новый локальный плейлист") },
         text = {
@@ -272,6 +278,9 @@ internal fun RenameLocalPlaylistDialog(
     var title by remember { mutableStateOf(playlist.title) }
 
     AlertDialog(
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = if (io.github.audiz.ui.LocalTaktStyle.current) MaterialTheme.colorScheme.surface
+            else androidx.compose.material3.AlertDialogDefaults.containerColor,
         onDismissRequest = onDismiss,
         title = { Text("Переименовать плейлист") },
         text = {
@@ -314,6 +323,9 @@ internal fun DeletePlaylistConfirmDialog(
     var deleteAllTracks by remember(playlist.id) { mutableStateOf(false) }
 
     AlertDialog(
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = if (io.github.audiz.ui.LocalTaktStyle.current) MaterialTheme.colorScheme.surface
+            else androidx.compose.material3.AlertDialogDefaults.containerColor,
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -423,6 +435,9 @@ internal fun RenameYandexPlaylistDialog(
     var isRenaming by remember { mutableStateOf(false) }
 
     AlertDialog(
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = if (io.github.audiz.ui.LocalTaktStyle.current) MaterialTheme.colorScheme.surface
+            else androidx.compose.material3.AlertDialogDefaults.containerColor,
         onDismissRequest = {
             if (!isRenaming) onDismiss()
         },

@@ -238,15 +238,18 @@ fun SettingsDialog(
                         Column(
                             modifier = Modifier.fillMaxWidth()
                                 .verticalScroll(settingsScrollState)
-                                .padding(start = horizontalPadding, end = horizontalPadding + 8.dp)
+                                .padding(start = horizontalPadding, end = if (takt) horizontalPadding else horizontalPadding + 8.dp)
                                 .padding(vertical = if (currentSection == null) 0.dp else 12.dp)
                         ) {
                             if (currentSection == null) {
                                 SettingsSectionMenu(state, onOpen = { selectedSection = it })
                             } else if (currentSection == SettingsSection.Addons && currentAddon == null) {
-                                SettingsAddon.entries.forEach { addon ->
-                                    SettingsMenuRow(addon.title, addon.icon, addon.summary(state)) {
-                                        selectedAddon = addon
+                                Column(if (takt) Modifier.clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.surface) else Modifier) {
+                                    SettingsAddon.entries.forEach { addon ->
+                                        SettingsMenuRow(addon.title, addon.icon, addon.summary(state)) {
+                                            selectedAddon = addon
+                                        }
                                     }
                                 }
                             } else {
@@ -254,10 +257,20 @@ fun SettingsDialog(
                                 blocks.forEachIndexed { index, block ->
                                     if (index > 0) {
                                         Spacer(Modifier.height(12.dp))
-                                        HorizontalDivider()
+                                        if (!takt) HorizontalDivider()
                                         Spacer(Modifier.height(8.dp))
                                     }
-                                    block.Content(state, actions)
+                                    if (takt) {
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                        ) {
+                                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                                block.Content(state, actions)
+                                            }
+                                        }
+                                    } else block.Content(state, actions)
                                 }
                             }
                         }

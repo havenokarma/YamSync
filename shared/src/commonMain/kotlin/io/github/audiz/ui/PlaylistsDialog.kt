@@ -212,7 +212,9 @@ fun PlaylistsDialog(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    TabRow(
+                    if (LocalTaktStyle.current) {
+                    io.github.audiz.ui.sync.SyncSegmentedControl(listOf("Локальные", "Яндекс"), selectedTab, onTabSelected)
+                } else TabRow(
                         selectedTabIndex = selectedTab,
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.clip(RoundedCornerShape(12.dp))

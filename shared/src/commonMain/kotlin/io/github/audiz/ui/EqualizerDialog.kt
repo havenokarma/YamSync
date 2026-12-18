@@ -134,7 +134,9 @@ fun EqualizerDialog(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                TabRow(
+                if (LocalTaktStyle.current) {
+                    io.github.audiz.ui.sync.SyncSegmentedControl(listOf("10 полос", "Срезы частот"), selectedTab, { selectedTab = it })
+                } else TabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                     contentColor = MaterialTheme.colorScheme.primary,

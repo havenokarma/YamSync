@@ -8,7 +8,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import io.github.audiz.ui.TaktSheet
+import io.github.audiz.ui.LocalTaktStyle
 import androidx.compose.ui.window.DialogProperties
 import io.github.audiz.acquireSyncScreenWakeLock
 import io.github.audiz.models.YamSyncDiffState
@@ -27,14 +28,14 @@ fun YamSyncDialog(
     }
 
     BackHandler(enabled = true, onBack = onDismiss)
-    Dialog(
+    TaktSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 24.dp),
+                .padding(if (LocalTaktStyle.current) 0.dp else 12.dp, if (LocalTaktStyle.current) 0.dp else 24.dp),
             contentAlignment = Alignment.Center
         ) {
             val isCompact = maxWidth < 600.dp

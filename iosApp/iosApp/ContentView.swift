@@ -74,7 +74,7 @@ struct TaktBar: View {
     @ObservedObject var feed: PlaybackFeed
     private var model: TaktModel { feed.model }
     @State private var expanded = false
-    @State private var advanced = false
+    @State private var afterDismiss: (() -> Void)?
     @AppStorage("takt.originalOnly") private var originalOnly = false
 
     private var progress: Double {
@@ -152,13 +152,12 @@ struct TaktBar: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .fullScreenCover(isPresented: $expanded, onDismiss: {
-            if advanced {
-                advanced = false
-                feed.model.expand()
-            }
+            let action = afterDismiss
+            afterDismiss = nil
+            action?()
         }) {
-            TaktPlayer(feed: feed) {
-                advanced = true
+            TaktPlayer(feed: feed) { action in
+                afterDismiss = action
                 expanded = false
             }
             .preferredColorScheme(feed.model.dark ? .dark : .light)
@@ -212,7 +211,8 @@ struct TaktBar: View {
 struct TaktPlayer: View {
     @ObservedObject var feed: PlaybackFeed
     private var model: TaktModel { feed.model }
-    let more: () -> Void
+    let present: (@escaping () -> Void) -> Void
+    @State private var volume: Double?
     @Environment(\.dismiss) private var dismiss
     @State private var scrub: Double?
 
@@ -251,7 +251,7 @@ struct TaktPlayer: View {
     var body: some View {
         GeometryReader { geo in
             let compact = geo.size.height < 700 || geo.size.width < 375
-            let side = max(0, min(geo.size.width - 48, max(120, geo.size.height - (compact ? 360 : 414)), 340))
+            let side = max(0, min(geo.size.width - 48, max(120, geo.size.height - (compact ? 456 : 540)), 340))
             ScrollView {
                 VStack(spacing: compact ? 12 : 20) {
                     HStack(spacing: 4) {
@@ -261,7 +261,24 @@ struct TaktPlayer: View {
                         Spacer()
                         control(model.liked ? "heart.fill" : "heart", "Избранное", 20) { model.like() }
                             .foregroundStyle(accent).disabled(!model.canLike)
-                        Button(action: more) {
+                        Menu {
+                            Button("Информация о треке") { present { model.info() } }
+                            Button("Добавить в плейлист") { present { model.add() } }
+                            if model.canSave {
+                                Button(model.saved ? "Управлять загрузкой" : "Скачать") { present { model.save() } }
+                            }
+                            Button("Поделиться") { present { model.share() } }
+                            if !model.artists.isEmpty {
+                                Menu("Исполнители") {
+                                    ForEach(Array(model.artists.enumerated()), id: \.offset) { _, artist in
+                                        Button(artist.name) { present { artist.browse() } }
+                                    }
+                                }
+                            }
+                            Button("Настроить волну") { present { model.themes() } }
+                            Button("Вернуть мою волну") { present { model.resetWave() } }
+                            Button("Управление треком") { present { model.manage() } }
+                        } label: {
                             Image(systemName: "ellipsis").font(.system(size: 20, weight: .semibold)).frame(minWidth: 44, minHeight: 44)
                         }
                         .buttonStyle(.plain)
@@ -305,6 +322,24 @@ struct TaktPlayer: View {
                         control("forward.fill", "Следующий трек", 26) { model.next() }.disabled(!model.canSkip)
                     }
                     .padding(.top, 4)
+                    HStack(spacing: 12) {
+                        Image(systemName: "speaker.fill")
+                        Slider(value: Binding(get: { volume ?? model.volume }, set: { volume = $0 }),
+                               in: 0...1, onEditingChanged: { editing in
+                            if !editing, let value = volume { model.setVolume(value: value); volume = nil }
+                        }).accessibilityLabel("Громкость")
+                        Image(systemName: "speaker.wave.3.fill")
+                    }.foregroundColor(.secondary).tint(accent)
+                    HStack {
+                        control("shuffle", "Перемешать", 18) { model.shuffle() }
+                            .foregroundColor(model.shuffled ? accent : .secondary)
+                        Spacer()
+                        control("quote.bubble", "Текст песни", 20) { present { model.lyrics() } }
+                        Spacer()
+                        control("slider.horizontal.3", "Эквалайзер", 20) { present { model.equalizer() } }
+                        Spacer()
+                        control("list.bullet", "Очередь", 20) { present { model.queue() } }
+                    }
                 }
                 .padding(compact ? 16 : 24)
                 .frame(maxWidth: .infinity, minHeight: compact ? nil : geo.size.height)
@@ -401,9 +436,10 @@ struct TaktHome: View {
     let model: TaktHomeModel
     let feed: PlaybackFeed
     @ObservedObject var navigation: TaktNavigation
+    @FocusState private var typing: Bool
     private var tab: Int { navigation.tab }
     private var query: String { navigation.query }
-    private let tabs = [("Главная", "house.fill"), ("Медиатека", "square.stack.fill"), ("Поиск", "magnifyingglass")]
+    private let tabs = [("Главная", "house.fill"), ("Медиатека", "square.stack.fill"), ("Подборки", "square.grid.2x2.fill"), ("Поиск", "magnifyingglass")]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -413,6 +449,8 @@ struct TaktHome: View {
                     switch tab {
                     case 0: home
                     case 1: library
+                    case 2: TaktDiscover(model: model)
+                        .onAppear { if model.shelves.isEmpty && !model.busy { model.reload() } }
                     default: search
                     }
                 }.padding(.horizontal, 18).padding(.bottom, 24)
@@ -422,7 +460,7 @@ struct TaktHome: View {
             .id(tab)
             .clipped()
             VStack(spacing: 8) {
-                if model.player.hasTrack {
+                if model.player.hasTrack && !typing {
                     TaktBar(feed: feed)
                         .padding(.horizontal, 12)
                 }
@@ -437,7 +475,7 @@ struct TaktHome: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 4) {
-            Text(["Главная", "Медиатека", "Поиск"][tab])
+            Text(tabs[tab].0)
                 .font(.system(size: 30, weight: .bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -449,12 +487,16 @@ struct TaktHome: View {
                     .frame(width: 44, height: 44)
             }
             .accessibilityLabel("Настройки")
-            Button { model.classic() } label: {
+            Menu {
+                Button("Синхронизация устройств") { model.devices() }
+                Button("Настроить волну") { model.player.themes() }
+                Button("Обновить подборки") { model.reload() }
+            } label: {
                 Image(systemName: "ellipsis")
                     .font(.title2)
                     .frame(width: 44, height: 44)
             }
-            .accessibilityLabel("Классический интерфейс")
+            .accessibilityLabel("Дополнительно")
         }
         .padding(.horizontal, 18)
         .padding(.top, 8)
@@ -488,7 +530,8 @@ struct TaktHome: View {
             row("heart.fill", "Любимые", "Собранные вами треки") { model.likes() }
             row("clock.arrow.circlepath", "История", "Недавно прослушанное") { model.history() }
             row("arrow.down.circle.fill", "Загрузки", "Сохранённое для офлайна") { model.downloads() }
-            row("music.note.list", "Локальная музыка", "Файлы на устройстве") { model.library() }
+            row("music.note.list", "Плейлисты и файлы", "Яндекс Музыка и локальная музыка") { model.library() }
+            row("arrow.triangle.2.circlepath", "Синхронизация", "Связать устройства") { model.devices() }
         }
     }
 
@@ -510,6 +553,7 @@ struct TaktHome: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 TextField("Треки, исполнители", text: $navigation.query)
+                    .focused($typing)
                     .textFieldStyle(.roundedBorder).submitLabel(.search)
                     .onSubmit { let t = query.trimmingCharacters(in: .whitespacesAndNewlines); if !t.isEmpty { model.search(query: t) } }
                 if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -524,7 +568,7 @@ struct TaktHome: View {
     private var tabBar: some View {
         HStack(spacing: 0) {
             ForEach(tabs.indices, id: \.self) { i in
-                Button { navigation.tab = i } label: {
+                Button { typing = false; navigation.tab = i } label: {
                     VStack(spacing: 2) {
                         Image(systemName: tabs[i].1)
                             .font(.system(size: 20))
@@ -565,36 +609,105 @@ struct TaktHome: View {
 
 struct TaktCollection: View {
     let model: TaktCollectionModel
+    @State private var selecting = false
+    @State private var selected = Set<String>()
+
+    private func finishSelection() {
+        selecting = false
+        selected.removeAll()
+    }
+
+    private func source(_ title: String, _ key: String) -> some View {
+        Button { model.source(name: key) } label: {
+            if model.sourceName == key { Label(title, systemImage: "checkmark") }
+            else { Text(title) }
+        }
+    }
+
+    @ViewBuilder private var commands: some View {
+        if model.search {
+            source("Яндекс Музыка", "YANDEX")
+            if model.youtube { source("YouTube Music", "YOUTUBE") }
+            if model.soundCloud { source("SoundCloud", "SOUNDCLOUD") }
+            source("На устройстве", "LOCAL")
+        }
+        if model.sortable {
+            Menu("Сортировка · " + model.sortLabel) {
+                Button("По умолчанию") { model.sort(field: "DEFAULT") }
+                Button("По названию") { model.sort(field: "TITLE") }
+                Button("По исполнителю") { model.sort(field: "ARTIST") }
+            }
+        }
+        if model.more { Button("Загрузить весь список") { model.loadAll() } }
+        if model.canRefresh { Button("Обновить") { model.refresh() } }
+        if !model.downloading && model.canDownload && !model.rows.isEmpty {
+            Button("Выбрать треки") { selecting = true }
+            Button("Скачать все") { model.downloadAll() }
+        }
+        if model.canDelete { Button("Удалить плейлист", role: .destructive) { model.deletePlaylist() } }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
-            List {
-                if model.rows.isEmpty {
-                    emptyState.listRowSeparator(.hidden)
-                } else {
-                    ForEach(model.rows, id: \.key) { e in
-                        row(e).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 8))
-                    }
-                    if model.more { footer.listRowSeparator(.hidden) }
-                }
+            if model.downloading {
+                HStack(spacing: 10) {
+                    ProgressView().scaleEffect(0.8)
+                    Text(model.downloadLabel).font(.caption).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button("Отменить") { model.cancelDownload() }.font(.caption).frame(minHeight: 44)
+                }.padding(.horizontal, 16)
             }
-            .listStyle(.plain)
-            .id(model.title)
-            .tint(.indigo)
+            ScrollViewReader { proxy in
+                List {
+                    if model.rows.isEmpty {
+                        emptyState.listRowSeparator(.hidden)
+                    } else {
+                        ForEach(model.rows, id: \.key) { e in
+                            row(e).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 8))
+                        }
+                        if model.more { footer.listRowSeparator(.hidden) }
+                    }
+                }
+                .listStyle(.plain)
+                .id(model.title)
+                .tint(.indigo)
+                .onAppear { focusTrack(proxy) }
+                .onChange(of: model.target) { _ in focusTrack(proxy) }
+            }
+        }
+        .onChange(of: model.title) { _ in finishSelection() }
+    }
+
+    private func focusTrack(_ proxy: ScrollViewProxy) {
+        if !model.target.isEmpty {
+            proxy.scrollTo(model.target, anchor: .center)
+            model.scrolled()
         }
     }
     private var header: some View {
         HStack(spacing: 2) {
-            Button(action: { model.back() }) {
-                Image(systemName: "chevron.left").font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("Назад")
-            Text(model.title).font(.headline).lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: { model.advanced() }) {
-                Image(systemName: "ellipsis").font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("Все действия")
+            if selecting {
+                Button("Отмена") { finishSelection() }.frame(minHeight: 44)
+                Spacer()
+                Button("Скачать (\(selected.count))") {
+                    model.downloadSelection(keys: Array(selected))
+                    finishSelection()
+                }.disabled(selected.isEmpty).frame(minHeight: 44)
+            } else {
+                Button(action: { model.back() }) {
+                    Image(systemName: "chevron.left").font(.body.weight(.semibold))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("Назад")
+                Text(model.title).font(.headline).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if model.search || model.sortable {
+                    Menu { commands } label: {
+                        Image(systemName: "ellipsis").font(.body.weight(.semibold))
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel(model.search ? "Источник поиска" : "Все действия")
+                }
+            }
         }.padding(.horizontal, 6).frame(minHeight: 44)
     }
     private var emptyState: some View {
@@ -624,8 +737,16 @@ struct TaktCollection: View {
     }
     private func row(_ e: TaktEntry) -> some View {
         HStack(spacing: 6) {
-            Button(action: { e.openItem() }) {
+            Button(action: {
+                if selecting {
+                    if !selected.insert(e.key).inserted { selected.remove(e.key) }
+                } else { e.openItem() }
+            }) {
                 HStack(spacing: 10) {
+                    if selecting {
+                        Image(systemName: selected.contains(e.key) ? "checkmark.circle.fill" : "circle")
+                            .foregroundColor(.indigo)
+                    }
                     cover(e.cover).clipShape(RoundedRectangle(cornerRadius: 9))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(e.title).font(.body).fontWeight(e.active ? .semibold : .regular)
@@ -634,16 +755,23 @@ struct TaktCollection: View {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
-            if e.isSong {
+            if !selecting && e.isSong {
                 Menu {
                     Button(e.liked ? "Убрать из любимых" : "В любимые", action: { e.favorite() })
                     Button("В очередь", action: { e.enqueue() })
-                    Button("Скачать", action: { e.download() })
+                    if !e.local { Button("Скачать", action: { e.download() }) }
+                    ForEach(Array(e.artists.enumerated()), id: \.offset) { _, artist in
+                        Menu(artist.name) {
+                            Button("Открыть исполнителя") { artist.browse() }
+                            Button("Волна по исполнителю") { artist.wave() }
+                        }
+                    }
+                    Button("Управление треком") { e.manage() }
                     Button("Добавить в плейлист", action: { e.add() })
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel("Ещё")
-            } else {
+            } else if !selecting {
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
                     .foregroundColor(.secondary).frame(width: 44, height: 44).accessibilityHidden(true)
             }
@@ -660,5 +788,92 @@ struct TaktCollection: View {
             Spacer()
         }.frame(minHeight: 44)
         .onAppear { if !model.loading { model.nextPage() } }
+    }
+}
+
+struct TaktDiscover: View {
+    let model: TaktHomeModel
+    @State private var expanded: Set<String> = []
+    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if model.busy {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 16)
+            }
+            if !model.busy && model.shelves.isEmpty {
+                VStack(spacing: 12) {
+                    Image(systemName: "music.note.list").font(.system(size: 34, weight: .semibold)).foregroundColor(.secondary)
+                    Text("Пока ничего нет").font(.headline)
+                    Text("Попробуйте обновить раздел").font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.center)
+                    Button(action: { model.reload() }) {
+                        Text("Обновить").font(.subheadline.weight(.semibold)).padding(.horizontal, 18).padding(.vertical, 9)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 28)
+            } else {
+                ForEach(model.shelves, id: \.key) { shelf in shelfView(shelf) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func shelfView(_ shelf: TaktShelf) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(shelf.title).font(.title2.weight(.bold)).lineLimit(1).minimumScaleFactor(0.75)
+                Spacer(minLength: 8)
+                if shelf.cards.count > 4 {
+                    Button(action: { toggle(shelf.key) }) {
+                        Text(expanded.contains(shelf.key) ? "Свернуть" : "Все").font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(expanded.contains(shelf.key) ? "Свернуть раздел" : "Показать все")
+                }
+            }
+            LazyVGrid(columns: columns, spacing: 16) {
+                ForEach(visibleCards(shelf), id: \.key) { card in cardView(card) }
+            }
+        }
+    }
+
+    private func cardView(_ card: TaktCard) -> some View {
+        Button(action: { card.playOrOpen() }) {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    LinearGradient(colors: gradientColors(for: card.key), startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Image(systemName: symbol(for: card.key)).font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.9))
+                }
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    AsyncImage(url: coverURL(card.cover)) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() } else { Color.clear }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                Text(card.title).font(.subheadline.weight(.semibold)).foregroundColor(.primary).lineLimit(2).multilineTextAlignment(.leading).minimumScaleFactor(0.85)
+                Text(card.subtitle).font(.caption).foregroundColor(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(card.title), \(card.subtitle)")
+        .accessibilityHint("Воспроизвести или открыть")
+    }
+
+    private func visibleCards(_ shelf: TaktShelf) -> [TaktCard] { expanded.contains(shelf.key) ? shelf.cards : Array(shelf.cards.prefix(4)) }
+    private func toggle(_ key: String) { if expanded.contains(key) { expanded.remove(key) } else { expanded.insert(key) } }
+    private func coverURL(_ value: String) -> URL? { value.hasPrefix("https://") ? URL(string: value) : nil }
+    private func seed(for key: String) -> Int { abs(key.unicodeScalars.reduce(0) { $0 + Int($1.value) }) }
+
+    private func symbol(for key: String) -> String {
+        let names = ["music.note", "music.mic", "headphones", "music.note.list"]
+        return names[seed(for: key) % names.count]
+    }
+
+    private func gradientColors(for key: String) -> [Color] {
+        let h = Double((seed(for: key) * 137) % 360) / 360
+        return [Color(hue: h, saturation: 0.72, brightness: 0.88), Color(hue: (h + 0.18).truncatingRemainder(dividingBy: 1), saturation: 0.78, brightness: 0.62)]
     }
 }

@@ -59,6 +59,9 @@ internal fun PlayerTrackRemovalDialog(
     var selection by remember(target) { mutableStateOf(target?.defaultSelection() ?: TrackRemovalSelection()) }
 
     AlertDialog(
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = if (io.github.audiz.ui.LocalTaktStyle.current) MaterialTheme.colorScheme.surface
+            else androidx.compose.material3.AlertDialogDefaults.containerColor,
         onDismissRequest = onDismiss,
         title = { Text("Что сделать с треком?") },
         text = {

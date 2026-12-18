@@ -163,7 +163,7 @@ internal fun YandexAccountSettings(state: SettingsState, actions: SettingsAction
             onClick = { uriHandler.openUri(YandexCookieService.OAUTH_AUTH_URL) },
             modifier = Modifier.pointerHoverIcon(PointerIcon.Hand)
         ) {
-            Text("🌐 1. Получить токен в браузере")
+            Text(if (LocalTaktStyle.current) "Войти через Яндекс" else "🌐 1. Получить токен в браузере")
         }
     }
 
@@ -171,6 +171,8 @@ internal fun YandexAccountSettings(state: SettingsState, actions: SettingsAction
 
     OutlinedTextField(
         value = tokenInput,
+        visualTransformation = if (LocalTaktStyle.current) androidx.compose.ui.text.input.PasswordVisualTransformation()
+            else androidx.compose.ui.text.input.VisualTransformation.None,
         onValueChange = {
             tokenInput = it
             actions.onClearAuthStatus()
@@ -200,7 +202,7 @@ internal fun YandexAccountSettings(state: SettingsState, actions: SettingsAction
             enabled = tokenInput.isNotBlank(),
             modifier = Modifier.pointerHoverIcon(PointerIcon.Hand)
         ) {
-            Text("💾 2. Сохранить токен", maxLines = 1, softWrap = false)
+            Text(if (LocalTaktStyle.current) "Сохранить" else "💾 2. Сохранить токен", maxLines = 1, softWrap = false)
         }
 
         if (state.authStatusMessage != null) {
@@ -440,6 +442,9 @@ internal fun StorageSettings(state: SettingsState, actions: SettingsActions) {
 
     if (showDeleteAllConfirmation) {
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = if (io.github.audiz.ui.LocalTaktStyle.current) MaterialTheme.colorScheme.surface
+                else androidx.compose.material3.AlertDialogDefaults.containerColor,
             onDismissRequest = { showDeleteAllConfirmation = false },
             title = { Text("Удаление всей музыки") },
             text = {
