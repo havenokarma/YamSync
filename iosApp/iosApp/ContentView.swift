@@ -86,7 +86,25 @@ final class PlaybackFeed: ObservableObject {
     init(_ model: TaktModel) { self.model = model }
 }
 
+private struct PlayerSurface: ViewModifier {
+    let accessory: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if accessory {
+            content.padding(.horizontal, 12)
+        } else {
+            content
+                .frame(height: 68)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.primary.opacity(0.09), lineWidth: 0.5))
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .shadow(color: .black.opacity(0.09), radius: 8, y: 3)
+                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+}
+
 struct TaktBar: View {
+    var accessory = false
     @ObservedObject var feed: PlaybackFeed
     private var model: TaktModel { feed.model }
     @State private var expanded = false
@@ -138,7 +156,7 @@ struct TaktBar: View {
                     .accessibilityLabel(model.playing ? "Пауза" : "Воспроизвести")
 
                     Button { model.next() } label: {
-                        Image(systemName: "forward.end.fill")
+                        Image(systemName: "forward.fill")
                             .font(.title3)
                             .frame(width: 44, height: 44)
                     }
@@ -148,27 +166,24 @@ struct TaktBar: View {
                 }
             }
 
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.secondary.opacity(0.25))
-                    Capsule()
-                        .fill(Color(takt: model.tintCode))
-                        .frame(width: proxy.size.width * progress)
+            if !accessory {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.secondary.opacity(0.25))
+                        Capsule()
+                            .fill(Color(takt: model.tintCode))
+                            .frame(width: proxy.size.width * progress)
+                    }
                 }
+                .frame(height: 3)
+                .accessibilityElement()
+                .accessibilityLabel("Прогресс воспроизведения")
+                .accessibilityValue("\(Int((progress * 100).rounded())) процентов")
             }
-            .frame(height: 3)
-            .accessibilityElement()
-            .accessibilityLabel("Прогресс воспроизведения")
-            .accessibilityValue("\(Int((progress * 100).rounded())) процентов")
         }
         .padding(.horizontal, 10)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .frame(height: 68)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.primary.opacity(0.09), lineWidth: 0.5))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: .black.opacity(0.09), radius: 8, y: 3)
-        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .modifier(PlayerSurface(accessory: accessory))
         .fullScreenCover(isPresented: $expanded, onDismiss: {
             let action = afterDismiss
             afterDismiss = nil
@@ -470,10 +485,24 @@ struct TaktHome: View {
     @FocusState private var typing: Bool
     private var accent: Color { Color(takt: model.player.tintCode) }
     private var query: String { navigation.query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private let tabs = [("Главная", "house.fill"), ("Медиатека", "rectangle.stack.fill"),
-                        ("Подборки", "square.grid.2x2.fill"), ("Поиск", "magnifyingglass")]
+    private var librarySymbol: String {
+        if #available(iOS 26, *) { return "music.note.square.stack.fill" }
+        return "square.stack.fill"
+    }
+    private var tabs: [(String, String)] { [("Главная", "house.fill"), ("Медиатека", librarySymbol),
+                        ("Подборки", "square.grid.2x2.fill"), ("Поиск", "magnifyingglass")] }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if #available(iOS 26.1, *) {
+            tabContent.tabViewBottomAccessory(isEnabled: model.player.hasTrack && !typing) {
+                TaktBar(accessory: true, feed: feed)
+            }
+        } else {
+            tabContent
+        }
+    }
+
+    private var tabContent: some View {
         TabView(selection: $navigation.tab) {
             ForEach(tabs.indices, id: \.self) { index in
                 page(index)
@@ -516,7 +545,7 @@ struct TaktHome: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if model.player.hasTrack && !(typing && index == 3) {
+                if #unavailable(iOS 26.1), model.player.hasTrack && !(typing && index == 3) {
                     TaktBar(feed: feed).padding(.horizontal, 12).padding(.vertical, 6)
                 }
             }
@@ -580,22 +609,25 @@ struct TaktHome: View {
                     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             }.buttonStyle(.plain)
             VStack(spacing: 0) {
-                row("clock.fill", .orange, "История") { model.history() }
+                row("clock", "История") { model.history() }
                 Divider().padding(.leading, 60)
-                row("arrow.down", .blue, "Загрузки") { model.downloads() }
+                row("arrow.down.circle", "Загрузки") { model.downloads() }
                 Divider().padding(.leading, 60)
-                row("music.note.list", .purple, "Плейлисты и файлы") { model.library() }
+                row("music.note.list", "Плейлисты и файлы") { model.library() }
                 Divider().padding(.leading, 60)
-                row("arrow.triangle.2.circlepath", .teal, "Синхронизация") { model.devices() }
+                row("arrow.triangle.2.circlepath", "Синхронизация") { model.devices() }
             }.background(Color(.secondarySystemGroupedBackground))
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 
-    private func row(_ icon: String, _ color: Color, _ title: String, action: @escaping () -> Void) -> some View {
+    private func row(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                TaktBadge(symbol: icon, color: color)
+                Image(systemName: icon)
+                    .font(.system(size: 22, weight: .regular))
+                    .foregroundStyle(accent).frame(width: 32)
+                    .accessibilityHidden(true)
                 Text(title).font(.body).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
@@ -645,9 +677,9 @@ struct TaktHome: View {
                 }
             } else if query.isEmpty {
                 Text("Быстрый доступ").font(.title2.bold())
-                row("heart.fill", .pink, "Любимые") { typing = false; model.likes() }
-                row("clock.fill", .orange, "История") { typing = false; model.history() }
-                row("square.grid.2x2.fill", .indigo, "Подборки") { navigation.tab = 2 }
+                row("heart", "Любимые") { typing = false; model.likes() }
+                row("clock", "История") { typing = false; model.history() }
+                row("square.grid.2x2", "Подборки") { navigation.tab = 2 }
             }
         }
     }

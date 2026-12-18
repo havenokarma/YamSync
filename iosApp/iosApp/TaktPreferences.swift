@@ -15,7 +15,7 @@ struct TaktBadge: View {
     let color: Color
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 17, weight: .semibold))
+            .font(.system(size: 19, weight: .medium))
             .symbolRenderingMode(.monochrome)
             .foregroundStyle(.white)
             .frame(width: 32, height: 32)
@@ -41,13 +41,13 @@ struct TaktPreferences: View {
         NavigationView {
             List {
                 Section {
-                    detail("Account", model.signedIn ? "Яндекс Музыка" : "Войти в Яндекс", "person.fill", .red,
+                    detail("Account", model.signedIn ? "Яндекс Музыка" : "Войти в Яндекс", "person.crop.circle.fill", .red,
                            model.signedIn ? (model.plus ? "Плюс активен" : "Аккаунт подключён") : "Подключить медиатеку")
                 }
                 Section("Прослушивание") {
                     page(.audio, "speaker.wave.2.fill", .pink)
                     page(.wave, "waveform", .purple)
-                    page(.downloads, "arrow.down", .blue)
+                    page(.downloads, "arrow.down.circle.fill", .blue)
                     Toggle(isOn: Binding(get: { !originalOnly }, set: { originalOnly = !$0 })) {
                         label("Предпочитать Explicit", "e.square.fill", .orange)
                     }
