@@ -7,6 +7,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.UIKitInteropProperties
@@ -16,8 +19,12 @@ import io.github.audiz.player.PlayerUiState
 import io.github.audiz.ui.CoverImageLoader
 import io.github.audiz.ui.LocalMiniPlayer
 import platform.UIKit.UIViewController
+import io.github.audiz.models.FullTrackInfo
+import io.github.audiz.player.PlaybackQueueManager
 
 interface TaktMiniFactory {
+    fun createCollection(): UIViewController
+    fun renderCollection(controller: UIViewController, model: TaktCollectionModel)
     fun createHome(): UIViewController
     fun renderHome(controller: UIViewController, model: TaktHomeModel)
     fun create(): UIViewController
@@ -54,7 +61,24 @@ class TaktModel internal constructor(state: PlayerUiState, private val actions: 
 
 @Composable
 internal fun TaktApp(factory: TaktMiniFactory) {
-    CompositionLocalProvider(LocalHome provides { links ->
+    CompositionLocalProvider(LocalCollection provides { links ->
+        // Observe list changes independently of the player's progress updates.
+        val latest = rememberUpdatedState(links)
+        val model = remember(links.vm, links.tracks, links.wave, links.dark) {
+            val stable = CollectionLinks(links.vm, links.dark, links.tracks, links.wave,
+                { latest.value.back() }, { latest.value.advanced() }, { latest.value.add(it) })
+            derivedStateOf {
+                stable.vm.likesRevision
+                TaktCollectionModel(stable)
+            }
+        }.value
+        UIKitViewController(
+            factory = { factory.createCollection() },
+            modifier = Modifier.fillMaxSize(),
+            update = { factory.renderCollection(it, model) },
+            properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true)
+        )
+    }, LocalHome provides { links ->
         val model = TaktHomeModel(links)
         UIKitViewController(
             factory = { factory.createHome() },
@@ -102,4 +126,66 @@ class TaktHomeModel internal constructor(private val links: HomeLinks) {
         vm.searchQuery = query.trim()
         vm.performSearch()
     }
+}
+
+class TaktEntry internal constructor(
+    val key: String, val title: String, val subtitle: String,
+    val cover: String = "", val active: Boolean = false,
+    private val track: FullTrackInfo? = null,
+    private val links: CollectionLinks,
+    private val select: () -> Unit
+) {
+    val isSong = track != null
+    val liked = track?.let { links.vm.isTrackLiked(it) } == true
+    fun favorite() { track?.let { links.vm.toggleLikeTrack(it) } }
+    fun openItem() = select()
+    fun enqueue() { track?.let { links.vm.addToUpNext(it) } }
+    fun add() { track?.let { links.add(it) } }
+    fun download() { track?.let { links.vm.downloadTrack(it.id, it.title, subtitle) } }
+}
+
+class TaktCollectionModel internal constructor(private val links: CollectionLinks) {
+    private val vm = links.vm
+    val dark = links.dark
+    val loading = if (links.tracks && links.wave) vm.isWaveLoading else vm.isLoading
+    val more = links.tracks && !links.wave && vm.canLoadMore && !vm.isLoadingAllPages
+    val title = if (links.tracks) vm.currentScreenTitle else vm.searchQuery.ifBlank { "Поиск" }
+    private val current = vm.playerTrackId
+    private fun song(index: Int, track: FullTrackInfo): TaktEntry {
+        val artist = track.artists.joinToString { it.name }
+        val active = PlaybackQueueManager.isSameTrack(track, current)
+        return TaktEntry("song:$index:${track.id}", track.title, artist,
+            CoverImageLoader.formatCoverUrl(track.coverUri, 200).orEmpty(), active, track, links) {
+            when {
+                PlaybackQueueManager.isSameTrack(track, vm.playerTrackId) &&
+                    (vm.playerIsPlaying || vm.playerIsPaused) -> vm.togglePlayPause()
+                links.tracks -> vm.playTrackFromDisplayedList(track.id, track.title, artist)
+                else -> vm.playTrack(track.id, track.title, artist)
+            }
+        }
+    }
+    val rows: List<TaktEntry> = if (links.tracks) vm.displayedTracks.mapIndexed(::song)
+        else vm.searchResult?.items.orEmpty().mapIndexedNotNull { i, item ->
+            val key = "${item.type}:$i"
+            when (item.type) {
+                "track" -> item.track?.let { song(i, it.toFullTrackInfo().copy(albums = it.albums)) }
+                "artist" -> item.artist?.let { a ->
+                    TaktEntry(key, a.name, "Исполнитель", links = links) { vm.loadArtistTracks(a.id, a.name) }
+                }
+                "album" -> item.album?.let { a ->
+                    TaktEntry(key, a.title, "Альбом", links = links) { vm.loadAlbumTracks(a.id, a.title) }
+                }
+                "playlist" -> item.playlist?.let { p ->
+                    TaktEntry(key, p.title, "Плейлист · ${p.trackCount}",
+                        CoverImageLoader.formatCoverUrl(p.coverUri, 200).orEmpty(), links = links) { vm.loadPlaylist(p) }
+                }
+                "wave" -> item.wave?.let { w ->
+                    TaktEntry(key, w.title, "Волна", links = links) { vm.startThematicWave(w.title, w.seeds) }
+                }
+                else -> null
+            }
+        }
+    fun back() = links.back()
+    fun advanced() = links.advanced()
+    fun nextPage() { if (more && !vm.isLoading && vm.canLoadMore) vm.loadNextPage() }
 }

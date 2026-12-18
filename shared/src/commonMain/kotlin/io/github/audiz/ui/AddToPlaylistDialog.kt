@@ -42,7 +42,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -122,7 +121,7 @@ fun AddToPlaylistDialog(
     var dragOffsetY by remember { mutableStateOf(0f) }
     val animatedOffsetY = remember { Animatable(0f) }
 
-    Dialog(
+    TaktSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {

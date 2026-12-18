@@ -94,6 +94,17 @@ import kotlinx.coroutines.launch
 /** Базовая высота фоновой обложки главной (как при открытом баннере обновления, чтобы фон не сжимался после его скрытия). */
 private val DEFAULT_HOME_HERO_BACKDROP_HEIGHT = 214.dp
 
+internal class CollectionLinks(
+    val vm: SearchViewModel,
+    val dark: Boolean,
+    val tracks: Boolean,
+    val wave: Boolean,
+    val back: () -> Unit,
+    val advanced: () -> Unit,
+    val add: (io.github.audiz.models.FullTrackInfo) -> Unit
+)
+internal val LocalCollection = staticCompositionLocalOf<(@Composable (CollectionLinks) -> Unit)?> { null }
+
 internal class HomeLinks(
     val player: io.github.audiz.player.PlayerUiState,
     val actions: PlayerActions,
@@ -189,6 +200,7 @@ fun App() {
     }
 
     CompositionLocalProvider(
+        io.github.audiz.ui.LocalTaktStyle provides (LocalCollection.current != null),
         LocalAiBlacklist provides searchViewModel.aiFilterCoordinator.aiBlacklist.takeIf {
             searchViewModel.aiFilterCoordinator.aiFilterMode != AiFilterMode.OFF
         },
@@ -203,7 +215,14 @@ fun App() {
         io.github.audiz.ui.LocalPlaylistTrackKeys provides playlistTrackKeys,
         io.github.audiz.ui.LocalToggleTrackLike provides searchViewModel::toggleLikeTrack,
     ) {
-    MaterialTheme(colorScheme = colors) {
+    val taktStyle = LocalCollection.current != null
+    val palette = if (!taktStyle) colors else colors.copy(
+        background = if (isDarkTheme) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color(0xFFF2F2F7),
+        surface = if (isDarkTheme) androidx.compose.ui.graphics.Color(0xFF1C1C1E) else androidx.compose.ui.graphics.Color.White,
+        surfaceContainerHigh = if (isDarkTheme) androidx.compose.ui.graphics.Color(0xFF2C2C2E) else androidx.compose.ui.graphics.Color(0xFFF2F2F7),
+        surfaceTint = androidx.compose.ui.graphics.Color.Transparent
+    )
+    MaterialTheme(colorScheme = palette) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
@@ -391,6 +410,40 @@ fun App() {
             var classicHome by remember { mutableStateOf(false) }
             val showNativeHome = isMobileUi && !usesCompactFullPlayer && nativeHome != null &&
                 !showTracksScreen && !isSearchVisible && !nav.showCollections && !classicHome
+            val isBackGoingToFolderBrowser = searchViewModel.tracksListOrigin == TracksListOrigin.FOLDER_BROWSER && searchViewModel.activeBrowsedFolderSource != null
+            val isBackGoingToMobilePlayer = isMobileUi && searchViewModel.tracksListOrigin == TracksListOrigin.MOBILE_PLAYER
+
+            val isBackGoingToMediaLibrary = searchViewModel.tracksListOrigin == TracksListOrigin.MEDIA_LIBRARY
+
+            val goBackFromTracks: () -> Unit = {
+                when {
+                    isBackGoingToFolderBrowser -> {
+                        val targetSource = searchViewModel.activeBrowsedFolderSource
+                        val targetPath = searchViewModel.activeBrowsedFolderPath
+                        searchViewModel.closeArtistTracks()
+                        searchViewModel.activeBrowsedFolderSource = targetSource
+                        searchViewModel.activeBrowsedFolderPath = targetPath
+                        dialog = AppDialog.MediaLibrary
+                    }
+                    isBackGoingToMediaLibrary -> {
+                        searchViewModel.closeArtistTracks()
+                        dialog = AppDialog.MediaLibrary
+                    }
+                    isBackGoingToMobilePlayer -> {
+                        if (isLandscapeMobile) {
+                            searchViewModel.openQueueView()
+                        } else {
+                            searchViewModel.closeArtistTracks()
+                            nav.updateMobilePlayerExpanded(true)
+                        }
+                    }
+                    else -> searchViewModel.closeArtistTracks()
+                }
+            }
+            val collection = LocalCollection.current
+            var expandedList by remember(showTracksScreen, isSearchVisible) { mutableStateOf(false) }
+            val useCollection = isMobileUi && !classicHome && collection != null &&
+                (showTracksScreen || isSearchVisible) && !nav.showCollections
             val mainContent: @Composable () -> Unit = {
                 val effectiveHeroCoverUri = searchViewModel.pinnedHomeHeroCoverUri ?: playerState.coverUri
                 val loadedHeroCover = rememberCoverBitmap(effectiveHeroCoverUri, size = 600)
@@ -672,36 +725,6 @@ fun App() {
                             }
                         }
                     } else {
-                        val isBackGoingToFolderBrowser = searchViewModel.tracksListOrigin == TracksListOrigin.FOLDER_BROWSER && searchViewModel.activeBrowsedFolderSource != null
-                        val isBackGoingToMobilePlayer = isMobileUi && searchViewModel.tracksListOrigin == TracksListOrigin.MOBILE_PLAYER
-
-                        val isBackGoingToMediaLibrary = searchViewModel.tracksListOrigin == TracksListOrigin.MEDIA_LIBRARY
-
-                        val goBackFromTracks: () -> Unit = {
-                            when {
-                                isBackGoingToFolderBrowser -> {
-                                    val targetSource = searchViewModel.activeBrowsedFolderSource
-                                    val targetPath = searchViewModel.activeBrowsedFolderPath
-                                    searchViewModel.closeArtistTracks()
-                                    searchViewModel.activeBrowsedFolderSource = targetSource
-                                    searchViewModel.activeBrowsedFolderPath = targetPath
-                                    dialog = AppDialog.MediaLibrary
-                                }
-                                isBackGoingToMediaLibrary -> {
-                                    searchViewModel.closeArtistTracks()
-                                    dialog = AppDialog.MediaLibrary
-                                }
-                                isBackGoingToMobilePlayer -> {
-                                    if (isLandscapeMobile) {
-                                        searchViewModel.openQueueView()
-                                    } else {
-                                        searchViewModel.closeArtistTracks()
-                                        nav.updateMobilePlayerExpanded(true)
-                                    }
-                                }
-                                else -> searchViewModel.closeArtistTracks()
-                            }
-                        }
                         BackHandler(enabled = showTracksScreen, onBack = goBackFromTracks)
 
                         ArtistTracksList(
@@ -833,7 +856,20 @@ fun App() {
                     )
                 } else {
                     Box(Modifier.fillMaxSize().padding(paddingValues)) {
-                        if (showNativeHome && nativeHome != null) {
+                        if (useCollection && collection != null && !expandedList) {
+                            val back: () -> Unit = if (showTracksScreen) goBackFromTracks else {
+                                { searchViewModel.clearSearch() }
+                            }
+                            BackHandler(enabled = true, onBack = back)
+                            collection(CollectionLinks(searchViewModel, isDarkTheme, showTracksScreen,
+                                isWaveQueue, back, { expandedList = true },
+                                { dialog = AppDialog.AddToPlaylist(it) }))
+                        } else if (useCollection && expandedList) {
+                            Column {
+                                TextButton(onClick = { expandedList = false }) { Text("‹ К списку") }
+                                Box(Modifier.weight(1f)) { mainContent() }
+                            }
+                        } else if (showNativeHome && nativeHome != null) {
                             LaunchedEffect(searchViewModel.editorialPlaylists.size) {
                                 if (searchViewModel.editorialPlaylists.isNotEmpty()) {
                                     searchViewModel.refreshHomeFreshTracks()

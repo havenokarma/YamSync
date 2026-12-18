@@ -36,7 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.audiz.models.ArtistYandexProfile
 import io.github.audiz.models.FullArtistInfo
@@ -88,14 +87,14 @@ internal fun TrackInfoDialog(
     val uriHandler = LocalUriHandler.current
     val coverBitmap = rememberCoverBitmap(info?.coverUri ?: state.coverUri, 200)
 
-    Dialog(
+    TaktSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 20.dp),
+                .padding(if (LocalTaktStyle.current) 0.dp else 16.dp, if (LocalTaktStyle.current) 0.dp else 20.dp),
             contentAlignment = Alignment.Center,
         ) {
             val isCompact = maxWidth < 460.dp

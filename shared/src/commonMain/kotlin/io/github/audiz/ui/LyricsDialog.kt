@@ -39,7 +39,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.audiz.models.LrcParser
 import io.github.audiz.models.TrackLyrics
@@ -114,14 +113,14 @@ internal fun LyricsDialog(
         isLoading = false
     }
 
-    Dialog(
+    TaktSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 20.dp),
+                .padding(if (LocalTaktStyle.current) 0.dp else 16.dp, if (LocalTaktStyle.current) 0.dp else 20.dp),
             contentAlignment = Alignment.Center,
         ) {
             val isCompact = maxWidth < 460.dp

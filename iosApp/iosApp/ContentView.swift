@@ -22,6 +22,17 @@ struct ContentView: View {
 final class TaktFactory: NSObject, TaktMiniFactory {
     private let navigation = TaktNavigation()
 
+    func createCollection() -> UIViewController {
+        UIHostingController<TaktCollection?>(rootView: nil)
+    }
+
+    func renderCollection(controller: UIViewController, model: TaktCollectionModel) {
+        guard let host = controller as? UIHostingController<TaktCollection?> else { return }
+        let style: UIUserInterfaceStyle = model.dark ? .dark : .light
+        if host.overrideUserInterfaceStyle != style { host.overrideUserInterfaceStyle = style }
+        if host.rootView?.model !== model { host.rootView = TaktCollection(model: model) }
+    }
+
     func createHome() -> UIViewController {
         UIHostingController<TaktHome?>(rootView: nil)
     }
@@ -549,5 +560,105 @@ struct TaktHome: View {
 
     private var gradient: some View {
         LinearGradient(colors: [.accentColor.opacity(0.7), .purple.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+}
+
+struct TaktCollection: View {
+    let model: TaktCollectionModel
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            List {
+                if model.rows.isEmpty {
+                    emptyState.listRowSeparator(.hidden)
+                } else {
+                    ForEach(model.rows, id: \.key) { e in
+                        row(e).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 8))
+                    }
+                    if model.more { footer.listRowSeparator(.hidden) }
+                }
+            }
+            .listStyle(.plain)
+            .id(model.title)
+            .tint(.indigo)
+        }
+    }
+    private var header: some View {
+        HStack(spacing: 2) {
+            Button(action: { model.back() }) {
+                Image(systemName: "chevron.left").font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("Назад")
+            Text(model.title).font(.headline).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: { model.advanced() }) {
+                Image(systemName: "ellipsis").font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("Все действия")
+        }.padding(.horizontal, 6).frame(minHeight: 44)
+    }
+    private var emptyState: some View {
+        Group {
+            if model.loading { ProgressView("Загрузка…") }
+            else {
+                VStack(spacing: 8) {
+                    Image(systemName: "music.note").font(.title2).foregroundColor(.secondary)
+                    Text("Список пуст").font(.subheadline).foregroundColor(.secondary)
+                }
+            }
+        }.frame(maxWidth: .infinity).padding(.vertical, 48)
+    }
+    private var placeholder: some View {
+        ZStack {
+            Color.gray.opacity(0.15)
+            Image(systemName: "music.note").foregroundColor(.secondary)
+        }
+        .frame(width: 48, height: 48).clipped()
+    }
+    @ViewBuilder private func cover(_ path: String) -> some View {
+        if let url = URL(string: path), url.scheme == "https" {
+            AsyncImage(url: url) { phase in
+                if let image = phase.image { image.resizable().scaledToFill() } else { placeholder }
+            }.frame(width: 48, height: 48).clipped()
+        } else { placeholder }
+    }
+    private func row(_ e: TaktEntry) -> some View {
+        HStack(spacing: 6) {
+            Button(action: { e.openItem() }) {
+                HStack(spacing: 10) {
+                    cover(e.cover).clipShape(RoundedRectangle(cornerRadius: 9))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(e.title).font(.body).fontWeight(e.active ? .semibold : .regular)
+                            .foregroundColor(e.active ? .indigo : .primary).lineLimit(1)
+                        Text(e.subtitle).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if e.isSong {
+                Menu {
+                    Button(e.liked ? "Убрать из любимых" : "В любимые", action: { e.favorite() })
+                    Button("В очередь", action: { e.enqueue() })
+                    Button("Скачать", action: { e.download() })
+                    Button("Добавить в плейлист", action: { e.add() })
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("Ещё")
+            } else {
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                    .foregroundColor(.secondary).frame(width: 44, height: 44).accessibilityHidden(true)
+            }
+        }
+    }
+    private var footer: some View {
+        HStack {
+            Spacer()
+            if model.loading { ProgressView() }
+            else {
+                Button("Загрузить ещё", action: { model.nextPage() })
+                    .buttonStyle(.plain).foregroundColor(.indigo)
+            }
+            Spacer()
+        }.frame(minHeight: 44)
+        .onAppear { if !model.loading { model.nextPage() } }
     }
 }

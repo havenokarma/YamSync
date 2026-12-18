@@ -25,7 +25,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.audiz.getLogFilePath
 import io.github.audiz.shareTextAsFile
@@ -50,7 +49,7 @@ fun LogsDialog(
         }
     }
 
-    Dialog(
+    TaktSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
@@ -62,8 +61,8 @@ fun LogsDialog(
             elevation = CardDefaults.cardElevation(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 12.dp)
-                .fillMaxHeight(0.92f)
+                .padding(if (LocalTaktStyle.current) 0.dp else 6.dp, if (LocalTaktStyle.current) 0.dp else 12.dp)
+                .fillMaxHeight(if (LocalTaktStyle.current) 1f else 0.92f)
         ) {
             Column(
                 modifier = Modifier

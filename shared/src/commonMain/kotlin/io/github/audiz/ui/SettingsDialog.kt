@@ -2,6 +2,9 @@ package io.github.audiz.ui
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -188,7 +191,8 @@ fun SettingsDialog(
     ) {
         val settingsScrollState = key(currentSection, currentAddon) { rememberScrollState() }
 
-        Surface(modifier = Modifier.fillMaxSize()) {
+        val takt = LocalTaktStyle.current
+        Surface(modifier = Modifier.fillMaxSize(), color = if (takt) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surface) {
             BoxWithConstraints(
                 modifier = Modifier.fillMaxSize().appWallpaper()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -205,14 +209,14 @@ fun SettingsDialog(
                             TopBarIconButton(
                                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = if (currentAddon != null) "К дополнениям" else "К разделам настроек",
-                                size = 40.dp,
+                                size = if (takt) 44.dp else 40.dp,
                                 onClick = ::goBack,
                             )
                         }
                         Text(
                             text = currentAddon?.title ?: currentSection?.title ?: "Настройки",
                             modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = if (takt && currentSection == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -220,8 +224,8 @@ fun SettingsDialog(
                         TopBarIconButton(
                             icon = Icons.Filled.Close,
                             contentDescription = "Закрыть настройки",
-                            size = 40.dp,
-                            outlined = true,
+                            size = if (takt) 44.dp else 40.dp,
+                            outlined = !takt,
                             onClick = {
                                 clearFocus()
                                 actions.onClose()
@@ -353,6 +357,19 @@ private enum class SettingsSection(
 
 @Composable
 private fun SettingsSectionMenu(state: SettingsState, onOpen: (SettingsSection) -> Unit) {
+    if (LocalTaktStyle.current) {
+        SettingsSection.entries.chunked(4).forEach { group ->
+            Spacer(Modifier.height(16.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)) {
+                group.forEachIndexed { index, section ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(start = 58.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    SettingsMenuRow(section.title, section.icon, section.summary(state)) { onOpen(section) }
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        return
+    }
     SettingsSection.entries.forEach { section ->
         SettingsMenuRow(section.title, section.icon, section.summary(state)) { onOpen(section) }
     }
@@ -370,7 +387,10 @@ private fun SettingsMenuRow(title: String, icon: ImageVector, summary: String?, 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+        if (LocalTaktStyle.current) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(34.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(9.dp)).padding(6.dp))
+        } else Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
@@ -396,5 +416,5 @@ private fun SettingsMenuRow(title: String, icon: ImageVector, summary: String?, 
             modifier = Modifier.size(20.dp)
         )
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    if (!LocalTaktStyle.current) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }

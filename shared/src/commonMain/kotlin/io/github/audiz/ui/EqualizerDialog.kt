@@ -27,7 +27,6 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.audiz.dsp.AudioVisualizer
 import io.github.audiz.dsp.EqualizerEngine
@@ -46,7 +45,7 @@ fun EqualizerDialog(
     var latencyAuto by remember { mutableStateOf(AudioVisualizer.isLatencyAuto) }
     var latencyMs by remember { mutableStateOf(AudioVisualizer.effectiveLatencyMs.toFloat()) }
 
-    Dialog(
+    TaktSheet(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
