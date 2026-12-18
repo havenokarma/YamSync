@@ -180,7 +180,7 @@ class TaktCollectionModel internal constructor(private val links: CollectionLink
                         CoverImageLoader.formatCoverUrl(p.coverUri, 200).orEmpty(), links = links) { vm.loadPlaylist(p) }
                 }
                 "wave" -> item.wave?.let { w ->
-                    TaktEntry(key, w.title, "Волна", links = links) { vm.startThematicWave(w.title, w.seeds) }
+                    TaktEntry(key, w.title.orEmpty().ifBlank { "Моя волна" }, w.subTitle ?: "Волна", links = links) { vm.startThematicWave(w.title, w.seeds) }
                 }
                 else -> null
             }
