@@ -51,6 +51,13 @@ jobs:
 
           mkdir -p release-ios/Payload
           cp -r build/iosApp.xcarchive/Products/Applications/*.app release-ios/Payload/
+          # Keep the standalone AltStore identity so updates retain the app's data.
+          plist=$(echo release-ios/Payload/*.app/Info.plist)
+          plutil -replace CFBundleIdentifier -string io.github.havenokarma.takt "$plist"
+          plutil -replace CFBundleShortVersionString -string "$VERSION" "$plist"
+          plutil -replace CFBundleVersion -string "$GITHUB_RUN_NUMBER" "$plist"
+          plutil -replace CFBundleURLTypes.0.CFBundleURLName -string io.github.havenokarma.takt "$plist"
+          plutil -replace CFBundleURLTypes.0.CFBundleURLSchemes.0 -string takt "$plist"
           cd release-ios && zip -r -9 "takt-${VERSION}.ipa" Payload
 
       - name: Verify iPhone package
@@ -60,6 +67,7 @@ jobs:
           app=$(echo Payload/*.app)
           plutil -lint "$app/Info.plist"
           test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = "Такт"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = io.github.havenokarma.takt
           executable=$(plutil -extract CFBundleExecutable raw "$app/Info.plist")
           xcrun lipo "$app/$executable" -verify_arch arm64
           shasum -a 256 takt-*.ipa > SHA256SUMS

@@ -95,6 +95,9 @@ import kotlinx.coroutines.launch
 private val DEFAULT_HOME_HERO_BACKDROP_HEIGHT = 214.dp
 
 internal class HomeLinks(
+    val player: io.github.audiz.player.PlayerUiState,
+    val actions: PlayerActions,
+    val dark: Boolean,
     val vm: SearchViewModel,
     val settings: () -> Unit,
     val library: () -> Unit,
@@ -386,6 +389,8 @@ fun App() {
 
             val nativeHome = LocalHome.current
             var classicHome by remember { mutableStateOf(false) }
+            val showNativeHome = isMobileUi && !usesCompactFullPlayer && nativeHome != null &&
+                !showTracksScreen && !isSearchVisible && !nav.showCollections && !classicHome
             val mainContent: @Composable () -> Unit = {
                 val effectiveHeroCoverUri = searchViewModel.pinnedHomeHeroCoverUri ?: playerState.coverUri
                 val loadedHeroCover = rememberCoverBitmap(effectiveHeroCoverUri, size = 600)
@@ -778,9 +783,10 @@ fun App() {
             Scaffold(
                 containerColor = Color.Transparent,
                 bottomBar = {
-                    if (!usesCompactFullPlayer) Column(
+                    if (!usesCompactFullPlayer && !showNativeHome) Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(if (nativeHome != null) Modifier.navigationBarsPadding() else Modifier)
                             .padding(horizontal = if (isMobileUi) 10.dp else 16.dp)
                             .padding(bottom = if (isMobileUi) 6.dp else 16.dp)
                     ) {
@@ -827,15 +833,17 @@ fun App() {
                     )
                 } else {
                     Box(Modifier.fillMaxSize().padding(paddingValues)) {
-                        if (isMobileUi && nativeHome != null && !showTracksScreen &&
-                            !isSearchVisible && !nav.showCollections && !classicHome
-                        ) {
+                        if (showNativeHome && nativeHome != null) {
                             LaunchedEffect(searchViewModel.editorialPlaylists.size) {
                                 if (searchViewModel.editorialPlaylists.isNotEmpty()) {
                                     searchViewModel.refreshHomeFreshTracks()
                                 }
                             }
-                            nativeHome(HomeLinks(searchViewModel,
+                            nativeHome(HomeLinks(
+                                player = playerState.copy(currentPositionMs = searchViewModel.playerPositionMs),
+                                actions = playerActions,
+                                dark = isDarkTheme,
+                                vm = searchViewModel,
                                 settings = { nav.settingsExpanded = true },
                                 library = {
                                     searchViewModel.resetBrowsedFolder()

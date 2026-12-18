@@ -27,6 +27,7 @@ class TaktModel internal constructor(state: PlayerUiState, private val actions: 
     val artist = state.artistName
     val cover = CoverImageLoader.formatCoverUrl(state.coverUri, 200).orEmpty()
     val largeCover = CoverImageLoader.formatCoverUrl(state.coverUri, 600).orEmpty()
+    val hasTrack = !state.trackId.isNullOrBlank() || state.hasTrackCandidate
     val trackKey = state.trackId ?: "$artist/$title"
     val seconds = state.durationMs.coerceAtLeast(0L) / 1000.0
     val liked = state.isFavorite
@@ -81,6 +82,8 @@ class TaktSong internal constructor(
 }
 
 class TaktHomeModel internal constructor(private val links: HomeLinks) {
+    val player = TaktModel(links.player, links.actions)
+    val dark = links.dark
     private val vm = links.vm
     val playing = vm.isWaveMode && vm.playerIsPlaying && !vm.playerIsPaused
     val songs = vm.homeFreshTracks.distinctBy { it.id }.map { TaktSong(it, vm) }

@@ -25,7 +25,12 @@ final class TaktFactory: NSObject, TaktMiniFactory {
     }
 
     func renderHome(controller: UIViewController, model: TaktHomeModel) {
-        (controller as? UIHostingController<TaktHome?>)?.rootView = TaktHome(model: model)
+        guard let host = controller as? UIHostingController<TaktHome?> else { return }
+        let style: UIUserInterfaceStyle = model.dark ? .dark : .light
+        if host.overrideUserInterfaceStyle != style { host.overrideUserInterfaceStyle = style }
+        let feed = host.rootView?.feed ?? PlaybackFeed(model.player)
+        feed.model = model.player
+        host.rootView = TaktHome(model: model, feed: feed)
     }
 
     func create() -> UIViewController {
@@ -126,8 +131,10 @@ struct TaktBar: View {
             .accessibilityValue("\(Int((progress * 100).rounded())) процентов")
         }
         .padding(.horizontal, 10)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(height: 68)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .fullScreenCover(isPresented: $expanded, onDismiss: {
             if advanced {
@@ -227,14 +234,14 @@ struct TaktPlayer: View {
     }
     var body: some View {
         GeometryReader { geo in
-            let compact = geo.size.height < 560
-            let side = max(0, min(geo.size.width - 48, max(120, geo.size.height - 372), 340))
+            let compact = geo.size.height < 700 || geo.size.width < 375
+            let side = max(0, min(geo.size.width - 48, max(120, geo.size.height - (compact ? 360 : 414)), 340))
             ScrollView {
                 VStack(spacing: compact ? 12 : 20) {
-                    HStack {
+                    HStack(spacing: 4) {
                         control("chevron.down", "Свернуть", 18) { dismiss() }
                         Spacer()
-                        Text("Сейчас играет").font(.headline)
+                        Text("Сейчас играет").font(.headline).lineLimit(1).minimumScaleFactor(0.7)
                         Spacer()
                         control(model.liked ? "heart.fill" : "heart", "Избранное", 20) { model.like() }
                             .foregroundStyle(accent).disabled(!model.canLike)
@@ -249,6 +256,7 @@ struct TaktPlayer: View {
                         Text(model.title).font(.system(size: compact ? 22 : 27, weight: .bold))
                         Text(model.artist).font(.system(size: compact ? 15 : 18)).foregroundStyle(.secondary)
                     }
+                    .lineLimit(2)
                     .multilineTextAlignment(.center)
                     VStack(spacing: 6) {
                         Slider(value: Binding(get: { position }, set: { scrub = $0 }),
@@ -268,7 +276,7 @@ struct TaktPlayer: View {
                         }
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }
-                    HStack(spacing: 36) {
+                    HStack(spacing: compact ? 22 : 36) {
                         control("backward.fill", "Предыдущий трек", 26) { model.previous() }.disabled(!model.canPrevious)
                         Button { model.toggle() } label: {
                             Image(systemName: model.playing ? "pause.fill" : "play.fill")
@@ -282,7 +290,7 @@ struct TaktPlayer: View {
                     }
                     .padding(.top, 4)
                 }
-                .padding(24)
+                .padding(compact ? 16 : 24)
                 .frame(maxWidth: .infinity, minHeight: compact ? nil : geo.size.height)
             }
             .background(LinearGradient(colors: [accent.opacity(0.15), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
@@ -357,6 +365,7 @@ struct WaveBanner: View {
                 .padding(.vertical, 18)
             }
             .frame(maxWidth: .infinity)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .frame(height: 168)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
@@ -369,6 +378,7 @@ struct WaveBanner: View {
 
 struct TaktHome: View {
     let model: TaktHomeModel
+    let feed: PlaybackFeed
     @State private var tab = 0
     @State private var query = ""
     private let tabs = [("Главная", "house.fill"), ("Медиатека", "square.stack.fill"), ("Поиск", "magnifyingglass")]
@@ -386,19 +396,46 @@ struct TaktHome: View {
                 }.padding(.horizontal, 18).padding(.bottom, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            tabBar
-        }.background(Color(.systemGroupedBackground).ignoresSafeArea())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            VStack(spacing: 8) {
+                if model.player.hasTrack {
+                    TaktBar(feed: feed)
+                        .padding(.horizontal, 12)
+                }
+                tabBar
+            }
+            .padding(.top, 8)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .background(Color(.systemGroupedBackground))
+        .tint(.indigo)
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .center, spacing: 4) {
             Text(["Главная", "Медиатека", "Поиск"][tab])
-                .font(.system(size: 32, weight: .bold)).frame(maxWidth: .infinity, alignment: .leading)
-            Button { model.settings() } label: { Image(systemName: "gearshape.fill").font(.title2).frame(width: 44, height: 44) }
-                .accessibilityLabel("Настройки")
-            Button { model.classic() } label: { Image(systemName: "ellipsis").font(.title2).frame(width: 44, height: 44) }
-                .accessibilityLabel("Классический интерфейс")
-        }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 10)
+                .font(.system(size: 30, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(-1)
+            Button { model.settings() } label: {
+                Image(systemName: "gearshape.fill")
+                    .font(.title2)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Настройки")
+            Button { model.classic() } label: {
+                Image(systemName: "ellipsis")
+                    .font(.title2)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Классический интерфейс")
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
     }
 
     private var home: some View {
@@ -408,12 +445,13 @@ struct TaktHome: View {
             ForEach(model.songs, id: \.key) { song in
                 Button { song.play() } label: {
                     HStack(spacing: 12) {
-                        cover(song.cover).frame(width: 52, height: 52)
+                        cover(song.cover).frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(song.title).font(.body.weight(.medium)).lineLimit(1)
                             Text(song.artist).font(.caption).foregroundColor(.secondary).lineLimit(1)
                         }
-                        Spacer(); Image(systemName: "play.fill").foregroundColor(.accentColor)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "play.fill").foregroundColor(.accentColor)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
@@ -461,18 +499,32 @@ struct TaktHome: View {
     }
 
     private var tabBar: some View {
-        HStack {
+        HStack(spacing: 0) {
             ForEach(tabs.indices, id: \.self) { i in
                 Button { tab = i } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: tabs[i].1).font(.system(size: 20))
-                        Text(tabs[i].0).font(.caption2)
-                    }.frame(maxWidth: .infinity).foregroundColor(i == tab ? .accentColor : .secondary)
-                }.buttonStyle(.plain).accessibilityLabel(tabs[i].0)
-                    .accessibilityAddTraits(i == tab ? .isSelected : [])
+                    VStack(spacing: 2) {
+                        Image(systemName: tabs[i].1)
+                            .font(.system(size: 20))
+                            .lineLimit(1)
+                            .frame(height: 22)
+                        Text(tabs[i].0)
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .foregroundColor(i == tab ? .accentColor : .secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tabs[i].0)
+                .accessibilityAddTraits(i == tab ? .isSelected : [])
             }
-        }.padding(.vertical, 8).padding(.horizontal, 6)
-            .background(Color(.systemBackground).ignoresSafeArea(edges: .bottom))
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 6)
+        .background(.thinMaterial)
+        .overlay(Divider(), alignment: .top)
     }
 
     @ViewBuilder private func cover(_ s: String) -> some View {
