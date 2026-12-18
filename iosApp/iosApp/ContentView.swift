@@ -184,7 +184,7 @@ struct TaktBar: View {
         .padding(.horizontal, 10)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .modifier(PlayerSurface(accessory: accessory))
-        .fullScreenCover(isPresented: $expanded, onDismiss: {
+        .sheet(isPresented: $expanded, onDismiss: {
             let action = afterDismiss
             afterDismiss = nil
             action?()
@@ -247,6 +247,7 @@ struct TaktPlayer: View {
     let present: (@escaping () -> Void) -> Void
     @State private var volume: Double?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scrub: Double?
 
     private var accent: Color { Color(takt: model.tintCode) }
@@ -318,9 +319,8 @@ struct TaktPlayer: View {
                         .accessibilityLabel(Text("Дополнительно"))
                     }
                     cover.frame(width: side, height: side)
-                        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { gesture in
-                            if gesture.translation.height > 76 && abs(gesture.translation.width) < 60 { dismiss() }
-                        })
+                        .scaleEffect(reduceMotion || model.playing ? 1 : 0.88)
+                        .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.82), value: model.playing)
                     VStack(spacing: 5) {
                         Text(model.title).font(compact ? .title2.bold() : .title.bold())
                         Text(model.artist).font(compact ? .subheadline : .body).foregroundStyle(.secondary)
