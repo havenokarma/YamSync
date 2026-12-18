@@ -18,6 +18,11 @@ import io.github.audiz.player.PlayerActions
 import io.github.audiz.player.PlayerUiState
 import io.github.audiz.ui.CoverImageLoader
 import io.github.audiz.ui.LocalMiniPlayer
+import io.github.audiz.ui.LocalSettingsMenu
+import io.github.audiz.ui.SettingsState
+import io.github.audiz.ui.SettingsActions
+import io.github.audiz.ui.AppAccentColor
+import androidx.compose.ui.graphics.toArgb
 import platform.UIKit.UIViewController
 import io.github.audiz.models.FullTrackInfo
 import io.github.audiz.models.isLocal
@@ -26,6 +31,8 @@ import io.github.audiz.tracklist.TrackListSortField
 import io.github.audiz.player.PlaybackQueueManager
 
 interface TaktMiniFactory {
+    fun createPreferences(): UIViewController
+    fun renderPreferences(controller: UIViewController, model: TaktPreferencesModel)
     fun createCollection(): UIViewController
     fun renderCollection(controller: UIViewController, model: TaktCollectionModel)
     fun createHome(): UIViewController
@@ -34,7 +41,7 @@ interface TaktMiniFactory {
     fun render(controller: UIViewController, model: TaktModel)
 }
 
-class TaktModel internal constructor(state: PlayerUiState, private val actions: PlayerActions, val dark: Boolean) {
+class TaktModel internal constructor(state: PlayerUiState, private val actions: PlayerActions, val dark: Boolean, val tintCode: Int) {
     val title = state.trackTitle
     val artist = state.artistName
     val cover = CoverImageLoader.formatCoverUrl(state.coverUri, 200).orEmpty()
@@ -80,15 +87,26 @@ class TaktModel internal constructor(state: PlayerUiState, private val actions: 
 
 @Composable
 internal fun TaktApp(factory: TaktMiniFactory) {
-    CompositionLocalProvider(LocalCollection provides { links ->
+    CompositionLocalProvider(LocalSettingsMenu provides { state, actions, open ->
+        val colors = MaterialTheme.colorScheme
+        val preferences = TaktPreferencesModel(state, actions, open,
+            colors.background.luminance() < 0.5f, colors.primary.toArgb())
+        UIKitViewController(
+            factory = { factory.createPreferences() },
+            modifier = Modifier.fillMaxSize(),
+            update = { factory.renderPreferences(it, preferences) },
+            properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true)
+        )
+    }, LocalCollection provides { links ->
         // Observe list changes independently of the player's progress updates.
+        val tint = MaterialTheme.colorScheme.primary.toArgb()
         val latest = rememberUpdatedState(links)
-        val model = remember(links.vm, links.tracks, links.wave, links.dark) {
+        val model = remember(links.vm, links.tracks, links.wave, links.dark, tint) {
             val stable = CollectionLinks(links.vm, links.dark, links.tracks, links.wave,
                 { latest.value.back() }, { latest.value.remove(it) }, { latest.value.deletePlaylist() }, { latest.value.add(it) })
             derivedStateOf {
                 stable.vm.likesRevision
-                TaktCollectionModel(stable)
+                TaktCollectionModel(stable, tint)
             }
         }.value
         UIKitViewController(
@@ -99,7 +117,7 @@ internal fun TaktApp(factory: TaktMiniFactory) {
         )
     }, LocalHome provides { links ->
         val shelves = remember(links.vm) { derivedStateOf { buildShelves(links.vm) } }
-        val model = TaktHomeModel(links, shelves.value)
+        val model = TaktHomeModel(links, shelves.value, MaterialTheme.colorScheme.primary.toArgb())
         UIKitViewController(
             factory = { factory.createHome() },
             modifier = Modifier.fillMaxSize(),
@@ -107,11 +125,12 @@ internal fun TaktApp(factory: TaktMiniFactory) {
             properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true)
         )
     }, LocalMiniPlayer provides { state, actions, modifier ->
+        val tint = MaterialTheme.colorScheme.primary.toArgb()
         val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
         UIKitViewController(
             factory = { factory.create() },
             modifier = modifier.fillMaxWidth().height(68.dp),
-            update = { factory.render(it, TaktModel(state, actions, dark)) },
+            update = { factory.render(it, TaktModel(state, actions, dark, tint)) },
             properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true)
         )
     }) { App() }
@@ -128,8 +147,8 @@ class TaktSong internal constructor(
     fun play() { vm.playHomeFreshTrack(track) }
 }
 
-class TaktHomeModel internal constructor(private val links: HomeLinks, val shelves: List<TaktShelf>) {
-    val player = TaktModel(links.player, links.actions, links.dark)
+class TaktHomeModel internal constructor(private val links: HomeLinks, val shelves: List<TaktShelf>, tint: Int) {
+    val player = TaktModel(links.player, links.actions, links.dark, tint)
     val dark = links.dark
     private val vm = links.vm
     val playing = vm.isWaveMode && vm.playerIsPlaying && !vm.playerIsPaused
@@ -176,7 +195,7 @@ class TaktEntry internal constructor(
     fun download() { track?.let { links.vm.downloadTrack(it.id, it.title, subtitle) } }
 }
 
-class TaktCollectionModel internal constructor(private val links: CollectionLinks) {
+class TaktCollectionModel internal constructor(private val links: CollectionLinks, val tintCode: Int) {
     private val vm = links.vm
     val dark = links.dark
     val loading = if (links.tracks && links.wave) vm.isWaveLoading else vm.isLoading
@@ -299,3 +318,53 @@ private fun buildShelves(vm: SearchViewModel): List<TaktShelf> = listOf(
         TaktCard("album:$i", album.title, album.artists.joinToString(", "), album.coverUri) { vm.openNewRelease(album) }
     })
 ).filter { it.cards.isNotEmpty() }
+
+class TaktSwatch internal constructor(color: AppAccentColor) {
+    val key = color.key
+    val title = color.title
+    val rgb = color.previewColor.toArgb()
+}
+
+class TaktPreferencesModel internal constructor(
+    state: SettingsState,
+    private val actions: SettingsActions,
+    private val route: (String) -> Unit,
+    val dark: Boolean,
+    val tintCode: Int
+) {
+    // Only pass display values to SwiftUI. Account credentials stay in the shared layer.
+    val signedIn = state.currentAccessToken.isNotBlank()
+    val plus = state.hasPlusSubscription == true
+    val theme = state.appTheme.takeIf { it == "Dark" || it == "Light" } ?: "System"
+    val swatches = AppAccentColor.entries.map { TaktSwatch(it) }
+    val accentKey = AppAccentColor.fromKey(state.accentColor).key
+    val normalized = state.isVolumeNormalizationEnabled
+    val fadeSeconds = state.crossfadeSeconds
+    val offsetDb = state.youtubeLoudnessOffsetDb.toInt()
+    val historyDepth = state.waveLoopHistoryLimit
+    val cloudRadio = state.waveSoundCloudEnabled
+    fun offset(db: Int) = actions.onSaveYouTubeLoudnessOffsetDb(db.coerceIn(-6, 12).toFloat())
+    fun historyLimit(count: Int) = actions.onSaveWaveLoopHistoryLimit(count.coerceIn(100, 1000))
+    fun cloudWave(enabled: Boolean) = actions.onToggleWaveSoundCloud(enabled)
+    val quality = state.selectedQuality
+    val automatic = state.isRecordToDiskActive
+    val listened = state.isRecordOnlyListenedActive
+    val translations = state.isLyricsTranslationEnabled
+    val waveGuard = state.waveLoopProtectionEnabled
+    val youtube = state.isYouTubeEnabled
+    val soundCloud = state.isSoundCloudEnabled
+    fun close() = actions.onClose()
+    fun details(key: String) = route(key)
+    fun chooseTheme(key: String) = actions.onSaveTheme(key)
+    fun chooseAccent(key: String) = actions.onSaveAccentColor(key)
+    fun normalize(enabled: Boolean) = actions.onToggleVolumeNormalization(enabled)
+    fun fade(seconds: Int) = actions.onSaveCrossfade(seconds.coerceIn(0, 12))
+    fun chooseQuality(key: String) = actions.onSaveQuality(key)
+    fun autoSave(enabled: Boolean) = actions.onToggleRecordToDisk(enabled)
+    fun listenedOnly(enabled: Boolean) = actions.onToggleRecordOnlyListened(enabled)
+    fun translate(enabled: Boolean) = actions.onToggleLyricsTranslation(enabled)
+    fun protectWave(enabled: Boolean) = actions.onToggleWaveLoopProtection(enabled)
+    fun enableYoutube(enabled: Boolean) = actions.onToggleYouTube(enabled)
+    fun enableCloud(enabled: Boolean) = actions.onToggleSoundCloud(enabled)
+    fun equalizer() { actions.onOpenEqualizer?.invoke(0) }
+}

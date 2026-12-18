@@ -45,6 +45,10 @@ import io.github.audiz.player.RecentPlaybackHistory
 import io.github.audiz.player.VolumeNormalization
 import androidx.compose.ui.unit.dp
 
+internal val LocalSettingsMenu = staticCompositionLocalOf<
+    (@Composable (SettingsState, SettingsActions, (String) -> Unit) -> Unit)?
+> { null }
+
 data class SettingsState(
     val isRecordToDiskActive: Boolean = false,
     val isRecordOnlyListenedActive: Boolean = false,
@@ -183,6 +187,17 @@ fun SettingsDialog(
     }
     BackHandler(enabled = visible, onBack = ::goBack)
 
+    val menu = LocalSettingsMenu.current
+    if (visible && menu != null && currentSection == null) {
+        Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)) {
+            menu(state, actions) { route ->
+                selectedSection = SettingsSection.entries.firstOrNull { it.name == route }
+            }
+        }
+        return
+    }
+
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(),
@@ -253,7 +268,13 @@ fun SettingsDialog(
                                     }
                                 }
                             } else {
-                                val blocks = currentAddon?.let { listOf(it.block) } ?: currentSection.blocks
+                                val blocks = currentAddon?.let { listOf(it.block) } ?: when {
+                                    menu == null -> currentSection.blocks
+                                    currentSection == SettingsSection.Downloads -> listOf(SettingsBlock.DownloadFolder, SettingsBlock.Storage)
+                                    currentSection == SettingsSection.MyWave -> listOf(SettingsBlock.WaveConnection)
+                                    currentSection == SettingsSection.Appearance -> currentSection.blocks - SettingsBlock.LyricsTranslation
+                                    else -> currentSection.blocks
+                                }
                                 blocks.forEachIndexed { index, block ->
                                     if (index > 0) {
                                         Spacer(Modifier.height(12.dp))

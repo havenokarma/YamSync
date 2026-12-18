@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		9A0100000000000000000016 /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A010000000000000000000D /* iOSApp.swift */; };
 		9A0100000000000000000017 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A010000000000000000000E /* ContentView.swift */; };
+		CB890AF32FE1000000000AA1 /* TaktPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB890AF32FE1000000000AA2 /* TaktPreferences.swift */; };
 		9A0100000000000000000018 /* ComposeApp.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9A0100000000000000000010 /* ComposeApp.framework */; };
 		9A010000000000000000001A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9A0100000000000000000019 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
@@ -16,6 +17,7 @@
 /* Begin PBXFileReference section */
 		9A010000000000000000000D /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
 		9A010000000000000000000E /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		CB890AF32FE1000000000AA2 /* TaktPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaktPreferences.swift; sourceTree = "<group>"; };
 		9A010000000000000000000F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9A0100000000000000000010 /* ComposeApp.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ComposeApp.framework; path = "../shared/build/xcode-frameworks/Release/iphoneos/ComposeApp.framework"; sourceTree = "<group>"; };
 		9A0100000000000000000011 /* yamusic.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = yamusic.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -48,6 +50,7 @@
 			children = (
 				9A010000000000000000000D /* iOSApp.swift */,
 				9A010000000000000000000E /* ContentView.swift */,
+				CB890AF32FE1000000000AA2 /* TaktPreferences.swift */,
 				9A010000000000000000000F /* Info.plist */,
 				9A0100000000000000000019 /* Assets.xcassets */,
 			);
@@ -164,6 +167,7 @@
 			files = (
 				9A0100000000000000000016 /* iOSApp.swift in Sources */,
 				9A0100000000000000000017 /* ContentView.swift in Sources */,
+				CB890AF32FE1000000000AA1 /* TaktPreferences.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
